@@ -55,10 +55,12 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
   const double seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
+  // Em 2D o eixo z é um detalhe interno; nos arquivos aparecem só as dimensões do usuário.
+  const auto visible = [&](const Vec3& v) { return std::vector<int>(v.begin(), v.begin() + config.dims); };
   nlohmann::json meta{{"name", config.name},
                       {"disease", config.disease},
                       {"params", config.params},
-                      {"grid", {{"dims", config.dims}, {"size", config.size}, {"neighborhood", config.neighborhood}}},
+                      {"grid", {{"dims", config.dims}, {"size", visible(config.size)}, {"neighborhood", config.neighborhood}}},
                       {"steps", config.steps},
                       {"step_unit", config.step_unit},
                       {"seed", config.seed},
@@ -68,8 +70,8 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
                       {"version", kVersion}};
   if (frames)
     meta["frames"] = {{"file", "frames.bin"},
-                      {"origin", config.frame_origin},
-                      {"size", config.frame_size},
+                      {"origin", visible(config.frame_origin)},
+                      {"size", visible(config.frame_size)},
                       {"steps", config.frame_steps}};
   writer.finish(meta);
 

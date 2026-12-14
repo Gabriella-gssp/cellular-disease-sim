@@ -19,10 +19,10 @@ struct Hiv {
 
   static constexpr int channels = 2;  // 0: vizinhas A1; 1: vizinhas A2
   static constexpr std::array<Group, 4> groups{{
-      {"healthy", "Saudável", "#2f6fde", "healthy"},
-      {"infected_a1", "Infectada A1", "#f2c230", "infected"},
-      {"infected_a2", "Infectada A2", "#3fa34d", "infected"},
-      {"dead", "Morta", "#c8372d", "dead"},
+      {"healthy", "Saudável", "#257de0", "healthy"},
+      {"infected_a1", "Infectada A1", "#e8601c", "infected"},
+      {"infected_a2", "Infectada A2", "#f2b705", "infected"},
+      {"dead", "Morta", "#3d4450", "dead"},
   }};
 
   static Hiv from_json(const nlohmann::json& params) {
