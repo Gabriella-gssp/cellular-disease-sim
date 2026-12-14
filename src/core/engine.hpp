@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -24,6 +25,11 @@ class Engine {
   static constexpr int kChannels = D::channels;
   static constexpr std::size_t kGroups = D::groups.size();
 
+  // Inteiro que carrega todos os canais, com 8 bits para cada um. Com até 2 canais, 16 bits
+  // bastam, e uma instrução vetorial soma o dobro de células. conditional_t escolhe o tipo na
+  // compilação, conforme a doença.
+  using Packed = std::conditional_t<(kChannels <= 2), std::uint16_t, std::uint32_t>;
+
   Engine(D disease, Comm comm, Neighborhood neighborhood, std::uint64_t seed)
       : disease_(std::move(disease)),
         comm_(std::move(comm)),
@@ -32,12 +38,19 @@ class Engine {
         seed_(seed),
         current_(domain_.local, neighborhood_.ghost),
         next_(domain_.local, neighborhood_.ghost),
-        sums_(static_cast<std::size_t>(domain_.local[0])) {
-    for (const Vec3& d : neighborhood_.offsets) offsets_.push_back(current_.offset(d));
+        sums_(static_cast<std::size_t>(domain_.local[0])),
+        weights_(static_cast<std::size_t>(domain_.local[0] + 2 * neighborhood_.ghost[0])) {
+    // Agrupa as vizinhas por linha da grade: 3 linhas em 2D e 9 em 3D, na vizinhança de Moore.
+    for (const Vec3& d : neighborhood_.offsets) {
+      const std::ptrdiff_t row = current_.offset({0, d[1], d[2]});
+      auto found = std::find_if(rows_.begin(), rows_.end(), [&](const RowOffsets& r) { return r.row == row; });
+      if (found == rows_.end()) found = rows_.insert(rows_.end(), RowOffsets{row, {}});
+      found->dx.push_back(d[0]);
+    }
     // Canal e grupo dependem só do estado; são calculados uma vez para os 256 possíveis.
     for (int s = 0; s < 256; ++s) {
       const int channel = disease_.channel(static_cast<State>(s));
-      weight_[s] = channel < 0 ? 0u : 1u << (8 * channel);
+      weight_[s] = static_cast<Packed>(channel < 0 ? 0u : 1u << (8 * channel));
       group_[s] = disease_.group(static_cast<State>(s));
     }
     // O passo 0 do gerador fica reservado para o estado inicial.
@@ -68,15 +81,18 @@ class Engine {
 
   // Total de células em cada grupo, na grade inteira.
   std::array<std::int64_t, kGroups> count_groups() const {
-    std::array<std::int64_t, 256> by_state{};
+    // Quatro contadores alternados por estado. Com um só, células seguidas no mesmo estado
+    // atualizariam a mesma posição de memória, e cada soma teria de esperar a anterior.
+    std::array<std::array<std::int64_t, 256>, 4> by_state{};
     for (int z = 0; z < domain_.local[2]; ++z)
       for (int y = 0; y < domain_.local[1]; ++y) {
         const State* row = current_.data() + current_.index(0, y, z);
-        for (int x = 0; x < domain_.local[0]; ++x) ++by_state[row[x]];
+        for (int x = 0; x < domain_.local[0]; ++x) ++by_state[static_cast<std::size_t>(x) % 4][row[x]];
       }
     std::array<std::int64_t, kGroups> total{};
     for (std::size_t s = 0; s < 256; ++s)
-      if (by_state[s] > 0) total[static_cast<std::size_t>(group_[s])] += by_state[s];
+      for (const auto& part : by_state)
+        if (part[s] > 0) total[static_cast<std::size_t>(group_[s])] += part[s];
     comm_.sum(total);
     return total;
   }
@@ -107,18 +123,34 @@ class Engine {
     return static_cast<std::uint64_t>(domain_.global_index(x, y, z));
   }
 
-  // Soma os vizinhos de uma linha inteira. Os até 4 canais viajam juntos em um uint32, com 8 bits
-  // cada: uma única soma atualiza todos. Cabe com folga, pois há no máximo 26 vizinhos.
+  // Soma os vizinhos de uma linha inteira. Os canais viajam juntos em um Packed: uma única soma
+  // atualiza todos. Cabe com folga nos 8 bits de cada um, pois há no máximo 26 vizinhos.
+  //
+  // Para cada linha vizinha, primeiro traduz os estados em pesos (consulta à tabela) e depois soma
+  // os pesos deslocados. Assim cada linha passa pela tabela uma vez só, e não uma vez por vizinha,
+  // e o laço de somas, sem consultas, é convertido pelo compilador em instruções vetoriais (SIMD).
   void count_row(const State* row, int nx) {
-    std::fill(sums_.begin(), sums_.end(), 0u);
-    std::uint32_t* sums = sums_.data();
-    for (const std::ptrdiff_t offset : offsets_) {
-      const State* neighbor = row + offset;
-      for (int x = 0; x < nx; ++x) sums[x] += weight_[neighbor[x]];
+    std::fill(sums_.begin(), sums_.end(), Packed{0});
+    Packed* sums = sums_.data();
+    const int ghost = neighborhood_.ghost[0];
+    for (const RowOffsets& r : rows_) {
+      const State* states = row + r.row;
+      Packed* weights = weights_.data() + ghost;  // weights[-ghost] é o primeiro elemento
+      for (int x = -ghost; x < nx + ghost; ++x) weights[x] = weight_[states[x]];
+      for (const int dx : r.dx) {
+        const Packed* shifted = weights + dx;
+        for (int x = 0; x < nx; ++x) sums[x] = static_cast<Packed>(sums[x] + shifted[x]);
+      }
     }
   }
 
-  static Counts<kChannels> unpack(std::uint32_t packed) {
+  // Vizinhas que ficam em uma mesma linha da grade.
+  struct RowOffsets {
+    std::ptrdiff_t row;   // deslocamento até a linha
+    std::vector<int> dx;  // posições dentro dela
+  };
+
+  static Counts<kChannels> unpack(Packed packed) {
     Counts<kChannels> counts;
     for (int c = 0; c < kChannels; ++c)
       counts[static_cast<std::size_t>(c)] = static_cast<int>((packed >> (8 * c)) & 0xFFu);
@@ -139,9 +171,9 @@ class Engine {
   Neighborhood neighborhood_;
   std::uint64_t seed_;
   Grid<State> current_, next_;
-  std::vector<std::uint32_t> sums_;
-  std::vector<std::ptrdiff_t> offsets_;
-  std::array<std::uint32_t, 256> weight_{};
+  std::vector<Packed> sums_, weights_;
+  std::vector<RowOffsets> rows_;
+  std::array<Packed, 256> weight_{};
   std::array<int, 256> group_{};
   std::uint32_t step_ = 0;
 };
