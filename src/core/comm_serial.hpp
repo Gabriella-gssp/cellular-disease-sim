@@ -1,53 +1,80 @@
-// "Comunicação" da versão sequencial: as bordas periódicas são copiadas dentro do próprio bloco.
-// A versão MPI oferecerá as mesmas funções, e o motor não percebe a diferença.
+// "Comunicação" da versão sequencial: um bloco só, com as bordas copiadas dentro dele mesmo.
+// comm_mpi.hpp oferece as mesmas funções, e o motor não percebe a diferença.
 #pragma once
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
+#include "core/domain.hpp"
 #include "core/grid.hpp"
 
 namespace cellsim {
 
+// Região de uma troca de bordas no eixo "axis", começando na posição "at" desse eixo e com a
+// largura da moldura. Nos eixos já trocados, inclui os ghosts; nos que faltam, só células reais.
+// É assim que os cantos recebem o valor certo sem cópias diagonais.
+inline Box halo_slab(const Vec3& size, const Vec3& ghost, std::size_t axis, int at) {
+  Box box{{0, 0, 0}, size};
+  for (std::size_t done = 0; done < axis; ++done) {
+    box.lo[done] = -ghost[done];
+    box.hi[done] = size[done] + ghost[done];
+  }
+  box.lo[axis] = at;
+  box.hi[axis] = at + ghost[axis];
+  return box;
+}
+
+// Bordas periódicas em um eixo que não foi dividido: o fim encosta no começo do próprio bloco.
+template <class T>
+void wrap_axis(Grid<T>& grid, std::size_t axis) {
+  const Vec3 n = grid.size(), g = grid.ghost();
+  const auto copy = [&](int from, int to) {
+    const Box src = halo_slab(n, g, axis, from);
+    const std::ptrdiff_t shift = [&] {
+      Vec3 d{0, 0, 0};
+      d[axis] = to - from;
+      return grid.offset(d);
+    }();
+    for (int z = src.lo[2]; z < src.hi[2]; ++z)
+      for (int y = src.lo[1]; y < src.hi[1]; ++y)
+        for (int x = src.lo[0]; x < src.hi[0]; ++x) {
+          T* cell = &grid(x, y, z);
+          cell[shift] = *cell;
+        }
+  };
+  if (g[axis] == 0) return;
+  copy(n[axis] - g[axis], -g[axis]);  // fim -> ghost do início
+  copy(0, n[axis]);                   // início -> ghost do fim
+}
+
 class SerialComm {
  public:
-  // Preenche os ghosts um eixo por vez. Cada eixo copia também os ghosts já preenchidos nos
-  // eixos anteriores; é assim que os cantos recebem o valor certo sem cópias diagonais.
+  explicit SerialComm(const Vec3& global) : domain_(Domain::whole(global)) {}
+  // Mesma forma de construir da versão MPI, que precisa da largura da moldura.
+  SerialComm(const Vec3& global, const Vec3&) : SerialComm(global) {}
+
+  const Domain& domain() const { return domain_; }
+  Vec3 process_grid() const { return {1, 1, 1}; }
+  int processes() const { return 1; }
+  bool is_root() const { return true; }
+
   template <class T>
   void exchange(Grid<T>& grid) const {
-    const Vec3 n = grid.size(), g = grid.ghost();
-    for (int axis = 0; axis < 3; ++axis) {
-      Vec3 lo{0, 0, 0}, hi = n;
-      for (int done = 0; done < axis; ++done) {
-        lo[done] = -g[done];
-        hi[done] = n[done] + g[done];
-      }
-      for (int layer = 1; layer <= g[axis]; ++layer) {
-        copy_plane(grid, axis, n[axis] - layer, -layer, lo, hi);         // fim -> ghost do início
-        copy_plane(grid, axis, layer - 1, n[axis] + layer - 1, lo, hi);  // início -> ghost do fim
-      }
-    }
+    for (std::size_t axis = 0; axis < 3; ++axis) wrap_axis(grid, axis);
   }
 
   // Soma entre processos. Com um só processo, os valores locais já são os totais.
   // std::span é uma "janela" sobre um vetor existente: ponteiro e tamanho, sem copiar dados.
   void sum(std::span<std::int64_t>) const {}
 
- private:
-  template <class T>
-  static void copy_plane(Grid<T>& grid, int axis, int from, int to, Vec3 lo, Vec3 hi) {
-    lo[axis] = 0;
-    hi[axis] = 1;
-    Vec3 p;
-    for (p[2] = lo[2]; p[2] < hi[2]; ++p[2])
-      for (p[1] = lo[1]; p[1] < hi[1]; ++p[1])
-        for (p[0] = lo[0]; p[0] < hi[0]; ++p[0]) {
-          Vec3 src = p, dst = p;
-          src[axis] = from;
-          dst[axis] = to;
-          grid(dst[0], dst[1], dst[2]) = grid(src[0], src[1], src[2]);
-        }
+  // Reúne no processo principal os pedaços de uma região. Aqui só existe um pedaço.
+  std::vector<std::uint8_t> gather(const Vec3&, const Vec3&, std::vector<std::uint8_t> piece) const {
+    return piece;
   }
+
+ private:
+  Domain domain_;
 };
 
 }  // namespace cellsim

@@ -41,10 +41,27 @@ add_custom_target(cellsim_version
           -P ${PROJECT_SOURCE_DIR}/cmake/version.cmake
   BYPRODUCTS ${PROJECT_BINARY_DIR}/generated/version.hpp)
 
-add_executable(cellsim src/app/main.cpp src/diseases/registry.cpp)
-target_include_directories(cellsim PRIVATE ${PROJECT_BINARY_DIR}/generated)
-target_link_libraries(cellsim PRIVATE cellsim_core)
-add_dependencies(cellsim cellsim_version)
+function(add_cellsim_app name)
+  add_executable(${name} src/app/main.cpp src/diseases/registry.cpp)
+  target_include_directories(${name} PRIVATE ${PROJECT_BINARY_DIR}/generated)
+  target_link_libraries(${name} PRIVATE cellsim_core)
+  add_dependencies(${name} cellsim_version)
+endfunction()
+
+add_cellsim_app(cellsim)
+
+# A versão paralela é opcional: sem MPI instalado, o resto do projeto continua compilando.
+find_package(MPI COMPONENTS CXX)
+if(MPI_CXX_FOUND)
+  # Usamos a interface C do MPI; a antiga interface C++ foi removida do padrão e só gera avisos.
+  add_library(cellsim_mpi_flags INTERFACE)
+  target_link_libraries(cellsim_mpi_flags INTERFACE MPI::MPI_CXX)
+  target_compile_definitions(cellsim_mpi_flags INTERFACE CELLSIM_USE_MPI OMPI_SKIP_MPICXX MPICH_SKIP_MPICXX)
+  add_cellsim_app(cellsim_mpi)
+  target_link_libraries(cellsim_mpi PRIVATE cellsim_mpi_flags)
+else()
+  message(WARNING "MPI não encontrado: cellsim_mpi e seus testes não serão compilados")
+endif()
 
 enable_testing()
 add_subdirectory(tests)

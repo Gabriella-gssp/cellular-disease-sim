@@ -24,15 +24,15 @@ class Engine {
   static constexpr int kChannels = D::channels;
   static constexpr std::size_t kGroups = D::groups.size();
 
-  Engine(D disease, const Domain& domain, Neighborhood neighborhood, std::uint64_t seed, Comm comm)
+  Engine(D disease, Comm comm, Neighborhood neighborhood, std::uint64_t seed)
       : disease_(std::move(disease)),
-        domain_(domain),
+        comm_(std::move(comm)),
+        domain_(comm_.domain()),
         neighborhood_(std::move(neighborhood)),
         seed_(seed),
-        comm_(std::move(comm)),
-        current_(domain.local, neighborhood_.ghost),
-        next_(domain.local, neighborhood_.ghost),
-        sums_(static_cast<std::size_t>(domain.local[0])) {
+        current_(domain_.local, neighborhood_.ghost),
+        next_(domain_.local, neighborhood_.ghost),
+        sums_(static_cast<std::size_t>(domain_.local[0])) {
     for (const Vec3& d : neighborhood_.offsets) offsets_.push_back(current_.offset(d));
     // Canal e grupo dependem só do estado; são calculados uma vez para os 256 possíveis.
     for (int s = 0; s < 256; ++s) {
@@ -81,9 +81,24 @@ class Engine {
     return total;
   }
 
+  // Grupo de cada célula de uma região da grade inteira, com x variando mais rápido. O resultado
+  // completo existe só no processo principal; todos precisam chamar a função.
+  std::vector<std::uint8_t> gather_groups(const Vec3& origin, const Vec3& size) const {
+    const Box box = intersect(domain_, origin, size);
+    std::vector<std::uint8_t> piece;
+    piece.reserve(static_cast<std::size_t>(volume(box.size())));
+    const Vec3 o = domain_.origin;
+    for (int z = box.lo[2]; z < box.hi[2]; ++z)
+      for (int y = box.lo[1]; y < box.hi[1]; ++y)
+        for (int x = box.lo[0]; x < box.hi[0]; ++x)
+          piece.push_back(static_cast<std::uint8_t>(group_[current_(x - o[0], y - o[1], z - o[2])]));
+    return comm_.gather(origin, size, std::move(piece));
+  }
+
   std::uint32_t step_count() const { return step_; }
   const D& disease() const { return disease_; }
   const Domain& domain() const { return domain_; }
+  const Comm& comm() const { return comm_; }
   const Grid<State>& state() const { return current_; }
   Grid<State>& state() { return current_; }
 
@@ -119,10 +134,10 @@ class Engine {
 
   // A ordem importa: os membros são construídos na sequência em que aparecem aqui.
   D disease_;
+  Comm comm_;
   Domain domain_;
   Neighborhood neighborhood_;
   std::uint64_t seed_;
-  Comm comm_;
   Grid<State> current_, next_;
   std::vector<std::uint32_t> sums_;
   std::vector<std::ptrdiff_t> offsets_;

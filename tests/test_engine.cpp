@@ -18,7 +18,7 @@ int wrap(int i, int n) { return ((i % n) + n) % n; }
 template <class D>
 Engine<D, SerialComm> make_engine(const D& disease, const Vec3& size, const char* neighborhood, int dims,
                                   std::uint64_t seed) {
-  return {disease, Domain::whole(size), make_neighborhood(neighborhood, dims), seed, SerialComm{}};
+  return {disease, SerialComm(size), make_neighborhood(neighborhood, dims), seed};
 }
 
 template <class D>

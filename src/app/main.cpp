@@ -4,12 +4,14 @@
 #include <string>
 #include <string_view>
 
+#include "app/backend.hpp"
 #include "diseases/registry.hpp"
 
 namespace {
 
 constexpr const char* kUsage =
     "Uso: cellsim <config.json> [opções]\n"
+    "     mpirun -np N cellsim_mpi <config.json> [opções]\n"
     "  --seed N      troca a seed da configuração\n"
     "  --out PASTA   pasta de saída (padrão: results/<nome>)\n"
     "  --no-frames   grava só as séries temporais\n"
@@ -37,12 +39,12 @@ int run(int argc, char** argv) {
     else if (arg == "--out") options.out_dir = value();
     else if (arg == "--no-frames") options.frames = false;
     else if (arg == "--quiet") options.quiet = true;
-    else if (arg == "--help") { std::cout << kUsage; return 0; }
+    else if (arg == "--help") { if (cellsim::AppSession::is_root()) std::cout << kUsage; return 0; }
     else if (config_path.empty() && !arg.starts_with("--")) config_path = arg;
     else throw std::invalid_argument("argumento desconhecido: " + arg);
   }
   if (config_path.empty()) {
-    std::cerr << kUsage;
+    if (cellsim::AppSession::is_root()) std::cerr << kUsage;
     return 2;
   }
 
@@ -64,10 +66,12 @@ int run(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  const cellsim::AppSession session(argc, argv);
   try {
     return run(argc, argv);
   } catch (const std::exception& e) {
-    std::cerr << "Erro: " << e.what() << '\n';
+    std::cerr << "Erro: " << e.what() << '\n' << std::flush;
+    cellsim::AppSession::abort(1);
     return 1;
   }
 }
