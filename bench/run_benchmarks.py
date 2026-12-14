@@ -51,7 +51,8 @@ def on_mains() -> bool:
 
 
 def mpi_command(processes: int) -> list[str]:
-    # Até 8, um processo por núcleo físico. Com 16, dois por núcleo (hyper-threading).
+    # Até 8, um processo por núcleo; com 16, mais processos que núcleos (hyper-threading). Dentro do
+    # WSL2 isso vale só para os núcleos virtuais: quem escolhe o núcleo físico é o Windows.
     binding = ["--map-by", "core", "--bind-to", "core"] if processes <= 8 else ["--use-hwthread-cpus",
                                                                                "--bind-to", "hwthread"]
     return ["mpirun", *binding, "-np", str(processes), str(ROOT / "build" / "cellsim_mpi")]
