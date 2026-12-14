@@ -33,10 +33,12 @@ MPI_Datatype mpi_type() {
 class MpiComm {
  public:
   // Divide a grade e organiza os processos em uma malha periódica, como a própria grade.
-  MpiComm(const Vec3& global, const Vec3& ghost) {
-    int processes = 0;
-    MPI_Comm_size(MPI_COMM_WORLD, &processes);
-    grid_of_processes_ = choose_process_grid(global, ghost, processes);
+  MpiComm(const Vec3& global, const Vec3& ghost) : MpiComm(global, ghost, choose_process_grid(global, ghost, world_size())) {}
+
+  // Variante com a malha de processos definida por quem chama.
+  MpiComm(const Vec3& global, const Vec3& ghost, const Vec3& process_grid) : grid_of_processes_(process_grid) {
+    if (volume(process_grid) != world_size() || !process_grid_fits(global, ghost, process_grid))
+      throw std::invalid_argument("malha de processos incompatível com a grade ou com o número de processos");
 
     // O MPI numera os eixos do mais lento para o mais rápido: z, y, x.
     const int dims[3] = {grid_of_processes_[2], grid_of_processes_[1], grid_of_processes_[0]};
@@ -126,6 +128,12 @@ class MpiComm {
   }
 
  private:
+  static int world_size() {
+    int processes = 0;
+    MPI_Comm_size(MPI_COMM_WORLD, &processes);
+    return processes;
+  }
+
   static constexpr int kGatherTag = 2;
   // Posição de cada região na lista de um eixo.
   enum Slab : std::size_t { kGhostBefore, kEdgeBefore, kEdgeAfter, kGhostAfter };

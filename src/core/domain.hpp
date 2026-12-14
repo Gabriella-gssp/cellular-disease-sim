@@ -64,6 +64,16 @@ inline Box intersect(const Domain& d, const Vec3& origin, const Vec3& size) {
   return box;
 }
 
+// Um eixo sem ghosts não troca bordas (z em 2D) e por isso não pode ser cortado. Nos outros, o
+// menor bloco precisa ter ao menos a largura da moldura.
+inline bool process_grid_fits(const Vec3& global, const Vec3& ghost, const Vec3& processes) {
+  for (std::size_t a = 0; a < 3; ++a)
+    if (processes[a] < 1 ||
+        (processes[a] > 1 && (ghost[a] == 0 || global[a] / processes[a] < ghost[a])))
+      return false;
+  return true;
+}
+
 // Escolhe quantos processos colocar em cada eixo, testando todas as fatorações possíveis.
 // Vence a que troca menos células de borda por processo. No empate, prefere não cortar x e
 // depois y: bordas em x ficam espalhadas na memória e são as mais caras de copiar.
@@ -75,15 +85,9 @@ inline Vec3 choose_process_grid(const Vec3& global, const Vec3& ghost, int proce
     for (int py = 1; py <= processes / px; ++py) {
       if ((processes / px) % py != 0) continue;
       const Vec3 p{px, py, processes / px / py};
+      if (!process_grid_fits(global, ghost, p)) continue;
       Vec3 block{};
-      bool fits = true;
-      for (std::size_t a = 0; a < 3; ++a) {
-        block[a] = (global[a] + p[a] - 1) / p[a];  // maior bloco do eixo
-        // Um eixo sem ghosts não troca bordas (z em 2D) e por isso não pode ser cortado. Nos
-        // outros, o menor bloco precisa ter ao menos a largura da moldura.
-        if (p[a] > 1 && (ghost[a] == 0 || global[a] / p[a] < ghost[a])) fits = false;
-      }
-      if (!fits) continue;
+      for (std::size_t a = 0; a < 3; ++a) block[a] = (global[a] + p[a] - 1) / p[a];  // maior bloco do eixo
       std::int64_t cost = 0;
       for (std::size_t a = 0; a < 3; ++a)
         if (p[a] > 1) cost += 2 * static_cast<std::int64_t>(ghost[a]) * (volume(block) / block[a]);
