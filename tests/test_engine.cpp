@@ -36,7 +36,15 @@ std::vector<State> cells_of(const Engine<D, SerialComm>& engine) {
 template <class D>
 std::vector<State> oracle(const D& d, const Vec3& n, const char* neighborhood, int dims,
                           std::uint64_t seed, int steps) {
-  const bool moore = std::string(neighborhood) == "moore";
+  const std::string kind = neighborhood;
+  // Escrita de forma independente da lista de deslocamentos do motor.
+  const auto is_neighbor = [&](int dx, int dy, int dz) {
+    const int distance = std::abs(dx) + std::abs(dy) + std::abs(dz);
+    if (distance == 0 || (dims == 2 && dz != 0)) return false;
+    if (kind == "von_neumann") return distance == 1;
+    if (kind == "triangular") return distance == 1 || dx + dy == 0;
+    return true;
+  };
   const auto at = [&](int x, int y, int z) {
     return static_cast<std::size_t>(wrap(x, n[0]) + n[0] * (wrap(y, n[1]) + n[1] * wrap(z, n[2])));
   };
@@ -53,9 +61,7 @@ std::vector<State> oracle(const D& d, const Vec3& n, const char* neighborhood, i
           for (int dz = -1; dz <= 1; ++dz)
             for (int dy = -1; dy <= 1; ++dy)
               for (int dx = -1; dx <= 1; ++dx) {
-                if (dims == 2 && dz != 0) continue;
-                const int distance = std::abs(dx) + std::abs(dy) + std::abs(dz);
-                if (distance == 0 || (!moore && distance > 1)) continue;
+                if (!is_neighbor(dx, dy, dz)) continue;
                 const int c = d.channel(now[at(x + dx, y + dy, z + dz)]);
                 if (c >= 0) ++counts[static_cast<std::size_t>(c)];
               }
@@ -83,6 +89,7 @@ TEST_CASE("motor concorda com o oráculo em 2D e 3D") {
   const Hiv hiv{4, 4, 0.02, 0.7, 0.01};
   check_against_oracle(hiv, {37, 23, 1}, "moore", 2, 40);
   check_against_oracle(hiv, {37, 23, 1}, "von_neumann", 2, 40);
+  check_against_oracle(Hiv{4, 3, 0.02, 0.7, 0.01}, {37, 23, 1}, "triangular", 2, 40);
   check_against_oracle(Hiv{4, 13, 0.005, 0.7, 0.01}, {13, 11, 9}, "moore", 3, 30);
   check_against_oracle(Hiv{4, 3, 0.005, 0.7, 0.01}, {13, 11, 9}, "von_neumann", 3, 30);
   check_against_oracle(GameOfLife{0.3}, {31, 29, 1}, "moore", 2, 50);

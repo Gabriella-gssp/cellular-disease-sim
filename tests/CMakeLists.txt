@@ -19,12 +19,14 @@ if(TARGET cellsim_mpi)
     set(launch ${MPIEXEC_EXECUTABLE} ${CELLSIM_MPIRUN_FLAGS} ${MPIEXEC_NUMPROC_FLAG} ${processes})
     add_test(NAME mpi_tests_${processes} COMMAND ${launch} $<TARGET_FILE:mpi_tests>)
     list(JOIN launch " " launch_text)
-    add_test(NAME mpi_files_${processes} COMMAND ${CMAKE_COMMAND}
-      -DSERIAL=$<TARGET_FILE:cellsim> -DPARALLEL=$<TARGET_FILE:cellsim_mpi>
-      -DMPI_COMMAND=${launch_text} -DPROCESSES=${processes}
-      -DCONFIG=${CMAKE_CURRENT_SOURCE_DIR}/configs/hiv_2d_small.json -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/compare_runs.cmake)
-    set_tests_properties(mpi_tests_${processes} mpi_files_${processes} PROPERTIES
-      PROCESSORS ${processes} TIMEOUT 120)
+    set_tests_properties(mpi_tests_${processes} PROPERTIES PROCESSORS ${processes} TIMEOUT 120)
+    foreach(config hiv_2d_small hiv_3d_small)
+      add_test(NAME mpi_files_${config}_${processes} COMMAND ${CMAKE_COMMAND}
+        -DSERIAL=$<TARGET_FILE:cellsim> -DPARALLEL=$<TARGET_FILE:cellsim_mpi>
+        -DMPI_COMMAND=${launch_text} -DPROCESSES=${processes} -DNAME=${config}
+        -DCONFIG=${CMAKE_CURRENT_SOURCE_DIR}/configs/${config}.json -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/compare_runs.cmake)
+      set_tests_properties(mpi_files_${config}_${processes} PROPERTIES PROCESSORS ${processes} TIMEOUT 120)
+    endforeach()
   endforeach()
 endif()

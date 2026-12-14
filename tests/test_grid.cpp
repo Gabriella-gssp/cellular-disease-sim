@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 #include "core/comm_serial.hpp"
@@ -84,8 +85,18 @@ TEST_CASE("vizinhanças têm o tamanho certo, sem repetição e sem a própria c
   };
   check("moore", 2, 8);
   check("moore", 3, 26);
+  check("triangular", 2, 6);
   check("von_neumann", 2, 4);
   check("von_neumann", 3, 6);
   CHECK_THROWS(make_neighborhood("hexagonal", 2));
   CHECK_THROWS(make_neighborhood("moore", 4));
+  CHECK_THROWS(make_neighborhood("triangular", 3));
+}
+
+TEST_CASE("vizinhas triangulares ficam todas à mesma distância") {
+  // Posição real da célula (x, y): cada linha desloca meia célula e sobe raiz(3)/2.
+  for (const Vec3& d : make_neighborhood("triangular", 2).offsets) {
+    const double x = d[0] + 0.5 * d[1], y = d[1] * std::sqrt(3.0) / 2;
+    CHECK(std::hypot(x, y) == doctest::Approx(1.0));
+  }
 }
