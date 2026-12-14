@@ -1,0 +1,133 @@
+# Registro de decisões
+
+Cada entrada traz data, contexto, alternativas, decisão e motivo. Entradas novas vão no fim. Uma decisão revista ganha uma entrada nova que aponta para a antiga.
+
+## 1. Núcleo em C++20 com MPI
+**Data:** 2026-12-14
+
+**Contexto:** no Game of Life em Python, o melhor speedup foi 1,51x com threads, e os processos ficaram sempre abaixo de 1x. O relatório atribui isso ao GIL e ao envio de cerca de 4 MB por geração entre processos.
+
+**Alternativas:**
+- Python com Numba e mpi4py: mais próximo do projeto anterior, mas com regras plugáveis limitadas pelo Numba.
+- C++ com MPI e OpenMP: permite comparação híbrida, com mais combinações para testar.
+- CUDA: fora do escopo por enquanto.
+
+**Decisão:** C++20 com MPI no núcleo. Python só para gráficos e preparo dos dados da página.
+
+**Por quê:** cada processo mantém seu bloco e troca só as bordas, e as regras são embutidas no laço pelo compilador. As partes menos óbvias do C++ serão explicadas no próprio código.
+
+## 2. Doença como parâmetro de template
+**Data:** 2026-12-14
+
+**Contexto:** uma doença nova não pode exigir mudanças no núcleo, mas a regra roda bilhões de vezes.
+
+**Alternativas:**
+- Função virtual: mais simples de ler, porém com uma chamada indireta por célula que impede o compilador de embutir a regra.
+- Regras só em arquivo de configuração: exigiria um interpretador de regras, lento e limitado.
+
+**Decisão:** cada doença é um `struct` passado como template ao motor, verificado por um `concept`. Os parâmetros numéricos vêm de um JSON.
+
+**Por quê:** mantém o núcleo independente sem custo por célula.
+
+## 3. Um único núcleo para 2D e 3D
+**Data:** 2026-12-14
+
+**Contexto:** 3D é objetivo principal, e a ordem de trabalho começa em 2D.
+
+**Alternativas:** dois núcleos separados, com código duplicado; dimensão como parâmetro de template, com mais complexidade.
+
+**Decisão:** a grade é sempre (nz, ny, nx), e 2D é o caso nz=1 sem ghost em z. A vizinhança é uma lista de deslocamentos escolhida na configuração.
+
+**Por quê:** há um só caminho de código para testar. Se a medição mostrar perda em 2D, a decisão será revista.
+
+## 4. Números aleatórios por contador (Philox)
+**Data:** 2026-12-14
+
+**Contexto:** a mesma seed deve dar o mesmo resultado com qualquer número de processos.
+
+**Alternativas:** um gerador com seed diferente por processo, em que o resultado muda com a divisão da grade; um gerador central, que serializa a simulação.
+
+**Decisão:** Philox4x32-10. Cada número é função de (seed, índice global da célula, passo, número do sorteio).
+
+**Por quê:** não há estado para dividir entre processos, então o resultado não depende de quem calcula a célula. Também ficam de fora as distribuições da biblioteca padrão, que variam entre implementações, e `-ffast-math`.
+
+## 5. Troca de bordas um eixo por vez
+**Data:** 2026-12-14
+
+**Contexto:** a vizinhança de Moore precisa também de arestas e cantos, o que em 3D envolve 26 blocos vizinhos.
+
+**Alternativas:** 26 mensagens diretas por passo.
+
+**Decisão:** trocar em x, depois em y, depois em z, incluindo os ghosts já recebidos. São 6 mensagens em 3D.
+
+**Por quê:** os cantos chegam em etapas, com menos mensagens e menos código. O custo é que os eixos não podem ser trocados ao mesmo tempo.
+
+## 6. Fontes do modelo de HIV
+**Data:** 2026-12-14
+
+**Contexto:** o PDF tratado como o artigo da PRL de 2001 é o preprint arXiv cond-mat/0008081, de agosto de 2000, com outro título.
+
+**Decisão:** usar as regras do preprint, conferidas com a descrição do artigo de 2008, e citar o preprint e a versão publicada. O README informa que a versão da PRL não foi conferida.
+
+**Leituras fixadas:**
+- A1 dura exatamente τ passos. Isso segue do período τ+3 e da largura de onda τ+1 citados no artigo.
+- A reposição e a infecção da célula nova (regras 4a e 4b) ocorrem no mesmo passo, como explicita o artigo de 2008.
+- `p_HIV = 0,05` é o valor das simulações, embora o texto o justifique com "1 em 10² a 10³" células, que seria menor.
+- A Fig. 2 do preprint está deslocada em uma semana em relação à Fig. 1 de 2008. A comparação usa a de 2008.
+- A legenda da Fig. 5 de 2008 parece trocar os símbolos das redes cúbica e triangular, já que o texto descreve o comportamento oposto.
+
+## 7. Parâmetros do HIV em 3D: texto e figura divergem
+**Data:** 2026-12-14
+
+**Contexto:** o artigo de 2008 diz que o 3D usa os parâmetros do 2D, exceto L e R. Isso daria `p_HIV = 0,05` e `p_infec = 1e-5`, mas as figuras mostram outra coisa.
+
+**Evidências:**
+- *`p_HIV`:* enquanto só há contágio por A1, uma célula segue saudável se não houver infectada inicial a até t células de distância. A fração saudável é (1 − p_HIV)^((2t+1)³). Com 0,005, ela vale 0,873, 0,534 e 0,179 nas semanas 1 a 3, como os pontos da Fig. 2. Com 0,05, valeria 0,250 já na semana 1.
+- *`p_infec`:* a Fig. 5 mostra latência de cerca de 60 semanas em 1e-5 e 107 em 1e-6. A Fig. 6, com τ=4 e R=13, mostra cerca de 107.
+- *Simulação exploratória (L=200, 4 amostras por caso):*
+
+| `p_HIV` | `p_infec` | Pico (semana) | Saudáveis abaixo de 30% (semana) |
+|---|---|---|---|
+| 0,05 (texto) | 1e-5 (texto) | 3 | 64 ± 4 |
+| 0,005 | 1e-5 | 5 | 57 ± 1 |
+| 0,05 | 1e-6 | 3 | 124 ± 22 |
+| **0,005** | **1e-6** | **5** | **106 ± 23** |
+
+O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 2 anos, o que só a última linha atende.
+
+**Alternativas:** usar só os valores do texto; usar as duas configurações com o texto como padrão.
+
+**Decisão:** manter as duas, com a da figura como padrão.
+
+**Por quê:** a da figura permite validar contra um resultado publicado. Os valores são uma inferência deste projeto, e o README diz isso.
+
+## 8. Como medir a latência clínica
+**Data:** 2026-12-14
+
+**Contexto:** o artigo de 2008 define a latência como o tempo até as saudáveis caírem a cerca de 30% "após a infecção primária", sem dizer onde a contagem começa.
+
+**Decisão:** registrar a semana do cruzamento contada desde t=0 e a latência contada desde o fim da infecção primária, fixado em 2(τ+1) pelo preprint. A comparação com as figuras usa a contagem desde t=0.
+
+**Cuidado:** uma amostra pode nunca cruzar 30%. Na simulação exploratória 2D isso ocorreu em 1 de 104 com L=700. Esses casos são contados à parte e não entram na média.
+
+## 9. Simulação exploratória antes de escrever o motor
+**Data:** 2026-12-14
+
+**Contexto:** era preciso saber se as regras extraídas reproduzem as três fases antes de construir a arquitetura sobre elas.
+
+**O que foi feito:** um protótipo descartável em JavaScript, com gerador aleatório sem seed. Serve como indício, não como resultado do projeto; os números serão refeitos com o motor definitivo.
+
+**Resultado em 2D (L=900, 30 amostras):** fração média de saudáveis de 0,97, 0,91, 0,83, 0,72, 0,58, 0,43 e 0,31 nos anos 1 a 7, próxima da Fig. 1 de 2008. Pico de infectadas de 0,98 na semana 4 (L=700). Regime final perto de 1/7 de saudáveis.
+
+**O que não funcionou:** avaliar a latência com 12 amostras deu 318 ± 71 semanas, abaixo dos cerca de 7 anos do artigo. Com 30 amostras em L=900, foram 355 ± 72. A dispersão é grande, e a validação exige ao menos 100 amostras.
+
+## 10. Dependências e ambiente
+**Data:** 2026-12-14
+
+**Contexto:** a máquina tinha g++ 13, mas não CMake nem MPI.
+
+**Alternativas:** copiar as bibliotecas de terceiros para o repositório; usar os pacotes do sistema, cuja versão varia.
+
+**Decisão:** nlohmann/json 3.11.3 e doctest 2.4.12 baixados pelo CMake, presos por hash. MPI vem do sistema.
+
+**Observação:** na etapa 0, o CMake foi instalado com pip no `.venv` local para testar o build sem permissão de administrador. O caminho recomendado no README é o `apt`.
