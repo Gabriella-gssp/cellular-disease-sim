@@ -10,7 +10,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 |---|---|---|
 | 0 | Estrutura, build e testes | concluída |
 | 1 | Motor sequencial e HIV em 2D | concluída |
-| 2 | Paralelismo 2D com MPI | a fazer |
+| 2 | Paralelismo 2D com MPI | concluída |
 | 3 | Extensão para 3D | a fazer |
 | 4 | Benchmarks de strong e weak scaling | a fazer |
 | 5 | Página estática com animações e gráficos | a fazer |
@@ -35,7 +35,7 @@ Aquele trabalho, em Python com NumPy, dividia a grade em faixas horizontais com 
 
 ## Compilar e rodar
 
-Requisitos: g++ 13 ou outro compilador com C++20, CMake 3.24+ e, a partir da etapa 2, OpenMPI. A primeira configuração precisa de internet para baixar as bibliotecas de teste e de JSON.
+Requisitos: g++ 13 ou outro compilador com C++20, CMake 3.24+ e, para a versão paralela, MPI (testado com OpenMPI 4.1). Sem MPI, só a versão sequencial é compilada. A primeira configuração precisa de internet para baixar as bibliotecas de teste e de JSON.
 
 ```bash
 sudo apt install g++ cmake openmpi-bin libopenmpi-dev
@@ -48,7 +48,8 @@ ctest --test-dir build --output-on-failure
 Rodar uma simulação:
 
 ```bash
-./build/cellsim configs/hiv_2d.json
+./build/cellsim configs/hiv_2d.json                      # sequencial
+mpirun -np 8 ./build/cellsim_mpi configs/hiv_2d.json     # 8 processos, mesmo resultado
 ```
 
 A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `frames.bin` (imagens da grade) e `meta.json` (parâmetros e formato). Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet`.
@@ -82,6 +83,16 @@ python tools/validate_hiv.py results/hiv_2d_900_ensemble --lattice square
 | `tools/` | gráficos, ensembles e validação em Python |
 
 A cada passo, o motor conta as vizinhas de cada célula e pergunta à doença qual é o próximo estado. A doença não conhece a dimensão da grade nem a divisão entre processos. Os sorteios dependem apenas da seed, da célula e do passo, de modo que o resultado não muda com a ordem de cálculo.
+
+### Versão paralela
+
+A grade é dividida em blocos, um por processo. Cada bloco tem uma moldura de células fantasma com cópias das bordas vizinhas, atualizada a cada passo por mensagens MPI. A grade inteira nunca circula entre os processos.
+
+O programa testa as formas possíveis de dividir a grade e escolhe a que troca menos células. Em uma grade quadrada, 4 processos viram 4 faixas e 8 viram blocos 2×4.
+
+**O resultado é idêntico, byte a byte, ao da versão sequencial.** Os testes verificam isso a cada passo com 1, 2, 3, 4, 6 e 8 processos, inclusive em grades que não se dividem exatamente.
+
+### Testes
 
 Os testes comparam o motor com uma implementação ingênua e independente, em 2D e 3D, e conferem o gerador aleatório com os vetores oficiais do Philox.
 
@@ -128,7 +139,7 @@ Os PDFs não são distribuídos aqui por direitos autorais. Para consultá-los, 
 
 ## Desempenho
 
-A versão sequencial processa cerca de 117 milhões de células por segundo em 2D (Intel i7-11800H, um núcleo, WSL2). Strong e weak scaling, com comparação entre 2D e 3D, vêm na etapa 4.
+A versão sequencial processa cerca de 117 milhões de células por segundo em 2D (Intel i7-11800H, um núcleo, WSL2). Os benchmarks de strong e weak scaling da versão paralela, com comparação entre 2D e 3D, vêm na etapa 4.
 
 ## Adicionar uma doença
 

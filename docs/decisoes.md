@@ -195,3 +195,45 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 - **Busca do início da AIDS.** Na infecção primária as saudáveis também ficam abaixo de 30%. A busca só começa depois que elas se recuperam.
 - **Amostras que nunca chegam à AIDS.** Na exploração inicial houve 1 caso em 104. Nas 400 simulações da validação não houve nenhum, mas o código continua preparado para isso.
 - **Erro obscuro ao esquecer uma função da doença.** Só com o `concept` no motor, o compilador reclamava da tabela de registro, sem citar a função ausente. Um `static_assert(Disease<...>)` no fim de cada arquivo de regras resolveu. O problema apareceu ao testar o guia de novas doenças em uma cópia do projeto.
+
+## 17. Divisão da grade por busca, em vez de `MPI_Dims_create`
+**Data:** 2026-12-14
+
+**Contexto:** o plano previa `MPI_Dims_create`, que divide o número de processos em fatores parecidos sem olhar o formato da grade. Uma grade de 8000×100 com 4 processos seria cortada em 2×2, com mais bordas do que o necessário.
+
+**Decisão:** testar todas as fatorações e ficar com a que troca menos células por processo. No empate, evitar cortes em x e depois em y, porque as bordas em x ficam espalhadas na memória. A malha escolhida é passada a `MPI_Cart_create`.
+
+**Por quê:** são poucas combinações, o cálculo é instantâneo e a regra pode ser testada sem MPI.
+
+**Consequência inesperada:** com 4 processos em grade quadrada, o resultado são 4 faixas, e não blocos 2×2. O volume trocado é o mesmo (1400 células com L=700), com 2 mensagens em vez de 4. Os testes foram escritos esperando 2×2 e tiveram de ser corrigidos. Em 3D há empate semelhante com 8 processos em um cubo, entre 1×2×4 e 2×2×2. O custo considera só o volume; a etapa 4 mede se a escolha é boa na prática.
+
+## 18. Sequencial e paralelo com o mesmo motor
+**Data:** 2026-12-14
+
+**Contexto:** a comparação entre versões só é justa se a única diferença for a comunicação.
+
+**Alternativas:** duas implementações do laço; um programa só que sempre exige MPI.
+
+**Decisão:** o motor recebe a comunicação como template (`SerialComm` ou `MpiComm`), e o mesmo código gera `cellsim` e `cellsim_mpi`. Eixos não divididos usam a cópia local nas duas versões.
+
+**Por quê:** a versão sequencial compila sem MPI e serve de referência para os testes e de baseline para os benchmarks.
+
+## 19. Quadros reunidos no processo principal
+**Data:** 2026-12-14
+
+**Contexto:** o plano citava MPI-IO para gravar o estado completo.
+
+**Decisão:** por enquanto, cada processo envia sua parte do recorte ao processo principal, que grava o arquivo. O limite é de 2³¹ células por quadro.
+
+**Por quê:** os quadros são recortes ou fatias, pequenos perto da grade. O formato do arquivo fica igual ao sequencial, o que permite comparar byte a byte. MPI-IO só se justifica se for preciso salvar estados 3D completos com frequência.
+
+## 20. Verificação da etapa 2
+**Data:** 2026-12-14
+
+**O que foi verificado:**
+- Estado local e contagens iguais aos do sequencial em todos os passos, com 1, 2, 3, 4, 6 e 8 processos.
+- `series.csv` e `frames.bin` idênticos byte a byte, inclusive em `hiv_2d` completo (700×700, 728 semanas) com 1, 4 e 8 processos.
+- Quatro defeitos introduzidos de propósito (sentidos trocados, canto ausente, sorteio por índice local em x e em y) são detectados com 2 e com 6 processos.
+- Um erro de configuração encerra todos os processos, sem travar.
+
+**Medição preliminar, sem rigor de benchmark:** em uma grade 3000×3000, 4 processos rendem cerca de 2,9x e 8 rendem cerca de 4,3x sobre o sequencial. O ganho menor que o ideal será investigado na etapa 4.
