@@ -1,0 +1,9 @@
+{
+  "name": "hiv_2d_triangular",
+  "disease": "hiv",
+  "params": { "tau": 4, "r": 3, "p_hiv": 0.05, "p_repl": 0.99, "p_infec": 1e-5 },
+  "grid": { "size": [900, 900], "neighborhood": "triangular" },
+  "steps": 780,
+  "step_unit": "semana",
+  "seed": 1
+}

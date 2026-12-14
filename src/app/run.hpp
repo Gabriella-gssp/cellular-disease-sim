@@ -1,6 +1,7 @@
 // Executa uma simulação completa de uma doença: monta o motor, avança os passos e grava a saída.
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -28,23 +29,23 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
   const bool root = comm.is_root();
   Engine<D, AppComm> engine(D::from_json(config.params), std::move(comm), std::move(neighborhood), config.seed);
 
+  std::vector<View> views;
+  if (options.frames) views = config.views;
   // Só o processo principal grava arquivos. std::optional é uma variável que pode estar vazia.
-  const bool frames = options.frames && !config.frame_steps.empty();
   std::optional<RunWriter> writer;
-  if (root) writer.emplace(options.out_dir, D::groups, frames);
+  if (root) writer.emplace(options.out_dir, D::groups, views);
 
-  // Somar as contagens e reunir o quadro são operações coletivas: todos os processos participam,
+  // Somar as contagens e reunir as vistas são operações coletivas: todos os processos participam,
   // mesmo os que não gravam nada.
-  std::size_t next_frame = 0;
   const auto record = [&] {
     const auto counts = engine.count_groups();
     if (root) writer->add_counts(engine.step_count(), counts);
-    if (!frames || next_frame == config.frame_steps.size() ||
-        config.frame_steps[next_frame] != static_cast<int>(engine.step_count()))
-      return;
-    ++next_frame;
-    const std::vector<std::uint8_t> cells = engine.gather_groups(config.frame_origin, config.frame_size);
-    if (root) writer->add_frame(cells);
+    for (std::size_t i = 0; i < views.size(); ++i) {
+      const View& v = views[i];
+      if (!std::binary_search(v.steps.begin(), v.steps.end(), static_cast<int>(engine.step_count()))) continue;
+      const std::vector<std::uint8_t> cells = engine.gather_groups(v.origin, v.size);
+      if (root) writer->add_frame(i, reduce_by_majority(cells, v.size, config.dims, v.reduce, D::groups.size()));
+    }
   };
 
   const auto start = std::chrono::steady_clock::now();
@@ -72,11 +73,14 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
                       {"process_grid", visible(engine.comm().process_grid())},
                       {"elapsed_seconds", seconds},
                       {"version", kVersion}};
-  if (frames)
-    meta["frames"] = {{"file", "frames.bin"},
-                      {"origin", visible(config.frame_origin)},
-                      {"size", visible(config.frame_size)},
-                      {"steps", config.frame_steps}};
+  meta["views"] = nlohmann::json::array();
+  for (const View& v : views) {
+    std::vector<int> size = visible(v.size);
+    for (int& n : size) n /= v.reduce;
+    // "size" é o tamanho de um quadro no arquivo, já reduzido.
+    meta["views"].push_back({{"name", v.name}, {"file", v.name + ".bin"}, {"origin", visible(v.origin)},
+                             {"size", size}, {"reduce", v.reduce}, {"steps", v.steps}});
+  }
   writer->finish(meta);
 
   if (!options.quiet) {

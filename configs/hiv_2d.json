@@ -6,10 +6,13 @@
   "steps": 728,
   "step_unit": "semana",
   "seed": 1,
-  "frames": {
-    "schedule": [
-      { "from": 0, "to": 30, "every": 1 },
-      { "from": 32, "to": 728, "every": 4 }
-    ]
-  }
+  "views": [
+    {
+      "name": "grid",
+      "schedule": [
+        { "from": 0, "to": 30, "every": 1 },
+        { "from": 32, "to": 728, "every": 4 }
+      ]
+    }
+  ]
 }

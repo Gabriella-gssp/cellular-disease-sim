@@ -1,6 +1,7 @@
-"""Imagem com alguns quadros de uma execução 2D, lado a lado.
+"""Imagem com alguns quadros de uma execução, lado a lado: grade 2D ou fatia de uma grade 3D.
 
 Uso: python tools/plot_frames.py results/hiv_2d --steps 5 18 25 200 --crop 0 0 200 200
+     python tools/plot_frames.py results/hiv_3d_figura --view slice --steps 5 26 52 104
 """
 
 import argparse
@@ -16,15 +17,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run", type=Path)
     parser.add_argument("--steps", type=int, nargs="+", required=True)
+    parser.add_argument("--view", help="nome da vista; o padrão é a primeira")
     parser.add_argument("--crop", type=int, nargs=4, metavar=("X", "Y", "LARGURA", "ALTURA"))
     args = parser.parse_args()
 
     meta = load_meta(args.run)
-    frames = meta["frames"]
+    views = {view["name"]: view for view in meta["views"]}
+    frames = views.get(args.view or next(iter(views), None))
+    if frames is None:
+        parser.error(f"vista não encontrada; disponíveis: {', '.join(views) or 'nenhuma'}")
     missing = [s for s in args.steps if s not in frames["steps"]]
-    if missing or len(frames["size"]) != 2:
-        parser.error(f"quadros não salvos: {missing}" if missing else "só há suporte a 2D")
-    width, height = frames["size"]
+    if missing:
+        parser.error(f"quadros não salvos: {missing}")
+    if len(frames["size"]) == 3 and frames["size"][2] != 1:
+        parser.error("a vista é um volume; escolha uma fatia")
+    width, height = frames["size"][:2]
     data = np.memmap(args.run / frames["file"], dtype=np.uint8, mode="r").reshape(-1, height, width)
     x, y, w, h = args.crop or (0, 0, width, height)
 
@@ -38,8 +45,8 @@ def main() -> None:
         ax.set_axis_off()
     fig.legend(handles=[Patch(color=g["color"], label=g["label"]) for g in groups], loc="lower left",
                bbox_to_anchor=(0.12, 0.1), ncols=len(groups), frameon=False, labelcolor=MUTED, fontsize=9)
-    fig.savefig(args.run / "frames.png", dpi=130, bbox_inches="tight")
-    print(args.run / "frames.png")
+    fig.savefig(args.run / f"{frames['name']}.png", dpi=130, bbox_inches="tight")
+    print(args.run / f"{frames['name']}.png")
 
 
 if __name__ == "__main__":

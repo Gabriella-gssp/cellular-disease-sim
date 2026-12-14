@@ -6,5 +6,5 @@
   "steps": 300,
   "step_unit": "geração",
   "seed": 42,
-  "frames": { "schedule": [{ "from": 0, "to": 300, "every": 1 }] }
+  "views": [{ "name": "grid", "schedule": [{ "from": 0, "to": 300, "every": 1 }] }]
 }

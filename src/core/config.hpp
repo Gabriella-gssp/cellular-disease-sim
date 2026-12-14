@@ -14,6 +14,14 @@
 
 namespace cellsim {
 
+// Parte da grade gravada em um arquivo próprio: a grade toda, um recorte, uma fatia de um volume.
+struct View {
+  std::string name;
+  Vec3 origin{0, 0, 0}, size{1, 1, 1};  // região, em coordenadas da grade inteira
+  int reduce = 1;                       // lado do bloco de células resumido em um só valor
+  std::vector<int> steps;               // passos em que é gravada, em ordem
+};
+
 struct RunConfig {
   std::string name, disease, neighborhood, step_unit;
   nlohmann::json params;
@@ -21,8 +29,7 @@ struct RunConfig {
   Vec3 size{1, 1, 1};
   int steps = 0;
   std::uint64_t seed = 0;
-  Vec3 frame_origin{0, 0, 0}, frame_size{1, 1, 1};  // recorte salvo nos quadros
-  std::vector<int> frame_steps;                     // passos em que se salva um quadro, em ordem
+  std::vector<View> views;
 };
 
 namespace detail {
@@ -44,8 +51,40 @@ inline void only_keys(const nlohmann::json& object, const std::vector<std::strin
 
 }  // namespace detail
 
+inline View read_view(const nlohmann::json& j, const RunConfig& c) {
+  detail::only_keys(j, {"name", "origin", "size", "reduce", "schedule"}, "views");
+  View v;
+  v.name = j.at("name").get<std::string>();
+  // O nome vira nome de arquivo, então só aceita caracteres sem significado especial em caminhos.
+  if (v.name.empty() || v.name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+    throw std::invalid_argument("views.name: use letras minúsculas sem acento, números e _");
+  const std::string context = "views." + v.name;
+  v.size = c.size;
+  if (j.contains("origin")) v.origin = detail::read_vec(j.at("origin"), c.dims, 0, context + ".origin");
+  if (j.contains("size")) v.size = detail::read_vec(j.at("size"), c.dims, 1, context + ".size");
+  v.reduce = j.value("reduce", 1);
+  if (v.reduce < 1) throw std::invalid_argument(context + ".reduce: deve ser ao menos 1");
+  for (std::size_t a = 0; a < 3; ++a) {
+    if (v.origin[a] < 0 || v.size[a] < 1 || v.size[a] > c.size[a] - v.origin[a])
+      throw std::invalid_argument(context + ": a região sai da grade");
+    if (static_cast<int>(a) < c.dims && v.size[a] % v.reduce != 0)
+      throw std::invalid_argument(context + ": o tamanho deve ser múltiplo de reduce");
+  }
+  // Cada trecho vale de "from" a "to", inclusive: permite mais quadros na fase aguda.
+  for (const auto& part : j.at("schedule")) {
+    detail::only_keys(part, {"from", "to", "every"}, context + ".schedule");
+    const int from = part.at("from").get<int>(), every = part.at("every").get<int>();
+    const int to = std::min(part.at("to").get<int>(), c.steps);
+    if (from < 0 || every < 1) throw std::invalid_argument(context + ".schedule: intervalo inválido");
+    for (int s = from; s <= to; s += every) v.steps.push_back(s);
+  }
+  std::sort(v.steps.begin(), v.steps.end());
+  v.steps.erase(std::unique(v.steps.begin(), v.steps.end()), v.steps.end());
+  return v;
+}
+
 inline RunConfig parse_config(const nlohmann::json& j) {
-  detail::only_keys(j, {"name", "disease", "params", "grid", "steps", "step_unit", "seed", "frames"},
+  detail::only_keys(j, {"name", "disease", "params", "grid", "steps", "step_unit", "seed", "views"},
                     "config");
   RunConfig c;
   c.name = j.at("name").get<std::string>();
@@ -65,26 +104,13 @@ inline RunConfig parse_config(const nlohmann::json& j) {
     throw std::invalid_argument("grid.size: os tamanhos devem ser positivos");
   c.neighborhood = grid.at("neighborhood").get<std::string>();
 
-  c.frame_size = c.size;
-  if (j.contains("frames")) {
-    const nlohmann::json& f = j.at("frames");
-    detail::only_keys(f, {"origin", "size", "schedule"}, "frames");
-    if (f.contains("origin")) c.frame_origin = detail::read_vec(f.at("origin"), c.dims, 0, "frames.origin");
-    if (f.contains("size")) c.frame_size = detail::read_vec(f.at("size"), c.dims, 1, "frames.size");
-    for (std::size_t a = 0; a < 3; ++a)
-      if (c.frame_origin[a] < 0 || c.frame_size[a] < 1 || c.frame_size[a] > c.size[a] - c.frame_origin[a])
-        throw std::invalid_argument("frames: o recorte sai da grade");
-    // Cada trecho vale de "from" a "to", inclusive: permite mais quadros na fase aguda.
-    for (const auto& part : f.at("schedule")) {
-      detail::only_keys(part, {"from", "to", "every"}, "frames.schedule");
-      const int from = part.at("from").get<int>(), every = part.at("every").get<int>();
-      const int to = std::min(part.at("to").get<int>(), c.steps);
-      if (from < 0 || every < 1) throw std::invalid_argument("frames.schedule: intervalo inválido");
-      for (int s = from; s <= to; s += every) c.frame_steps.push_back(s);
+  if (j.contains("views"))
+    for (const auto& item : j.at("views")) {
+      c.views.push_back(read_view(item, c));
+      for (std::size_t other = 0; other + 1 < c.views.size(); ++other)
+        if (c.views[other].name == c.views.back().name)
+          throw std::invalid_argument("views: nome repetido: " + c.views.back().name);
     }
-    std::sort(c.frame_steps.begin(), c.frame_steps.end());
-    c.frame_steps.erase(std::unique(c.frame_steps.begin(), c.frame_steps.end()), c.frame_steps.end());
-  }
   return c;
 }
 

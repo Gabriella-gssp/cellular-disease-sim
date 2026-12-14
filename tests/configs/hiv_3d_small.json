@@ -1,0 +1,13 @@
+{
+  "name": "hiv_3d_small",
+  "disease": "hiv",
+  "params": { "tau": 4, "r": 13, "p_hiv": 0.005, "p_repl": 0.99, "p_infec": 1e-3 },
+  "grid": { "size": [42, 35, 37], "neighborhood": "moore" },
+  "steps": 60,
+  "step_unit": "semana",
+  "seed": 9,
+  "views": [
+    { "name": "slice", "origin": [0, 0, 18], "size": [42, 35, 1], "schedule": [{ "from": 0, "to": 60, "every": 5 }] },
+    { "name": "volume", "origin": [6, 5, 4], "size": [30, 30, 30], "reduce": 3, "schedule": [{ "from": 0, "to": 60, "every": 20 }] }
+  ]
+}

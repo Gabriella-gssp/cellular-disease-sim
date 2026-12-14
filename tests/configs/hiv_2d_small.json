@@ -6,5 +6,7 @@
   "steps": 150,
   "step_unit": "semana",
   "seed": 9,
-  "frames": { "origin": [30, 20], "size": [150, 120], "schedule": [{ "from": 0, "to": 150, "every": 10 }] }
+  "views": [
+    { "name": "crop", "origin": [30, 20], "size": [150, 120], "schedule": [{ "from": 0, "to": 150, "every": 10 }] }
+  ]
 }
