@@ -1,0 +1,10 @@
+{
+  "name": "hiv_2d_small",
+  "disease": "hiv",
+  "params": { "tau": 4, "r": 4, "p_hiv": 0.05, "p_repl": 0.99, "p_infec": 1e-3 },
+  "grid": { "size": [211, 157], "neighborhood": "moore" },
+  "steps": 150,
+  "step_unit": "semana",
+  "seed": 9,
+  "frames": { "origin": [30, 20], "size": [150, 120], "schedule": [{ "from": 0, "to": 150, "every": 10 }] }
+}
