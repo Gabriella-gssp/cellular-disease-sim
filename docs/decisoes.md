@@ -131,3 +131,67 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 **Decisão:** nlohmann/json 3.11.3 e doctest 2.4.12 baixados pelo CMake, presos por hash. MPI vem do sistema.
 
 **Observação:** na etapa 0, o CMake foi instalado com pip no `.venv` local para testar o build sem permissão de administrador. O caminho recomendado no README é o `apt`.
+
+## 11. Contagem de vizinhas em uma passagem por linha
+**Data:** 2026-12-14
+
+**Contexto:** a regra do HIV precisa de duas contagens, A1 e A2, e outras doenças podem precisar de mais.
+
+**Alternativas:** uma grade auxiliar por canal, com mais memória; contar dentro da regra, o que faria cada doença conhecer a vizinhança.
+
+**Decisão:** somar linha a linha, com até 4 canais empacotados em um inteiro de 32 bits. A doença recebe só os totais.
+
+**Por quê:** é simples e mantém a doença independente da dimensão. Rende cerca de 117 milhões de células por segundo em 2D com um núcleo. Otimizações ficam para a etapa 4, com medições.
+
+## 12. Configuração recusa nomes desconhecidos
+**Data:** 2026-12-14
+
+**Contexto:** um parâmetro digitado errado, se ignorado, mudaria o modelo sem aviso.
+
+**Decisão:** qualquer nome não reconhecido no JSON é erro, assim como valores fora do intervalo válido.
+
+## 13. Quatro grupos na saída, três curvas nos gráficos
+**Data:** 2026-12-14
+
+**Contexto:** os artigos somam A1 e A2 nas curvas, mas mostram as duas separadas nas imagens da grade.
+
+**Decisão:** os arquivos guardam os quatro grupos, e cada grupo indica a curva a que pertence.
+
+**Cores:** as do artigo (amarelo, verde, vermelho) se confundem para pessoas com daltonismo. Foram trocadas por azul, laranja, amarelo e cinza-escuro, conferidas com simulação de daltonismo.
+
+## 14. Comparação com as coordenadas vetoriais do artigo
+**Data:** 2026-12-14
+
+**Contexto:** "as três fases aparecem" é um critério vago para validar.
+
+**Alternativas:** comparar a olho com a figura.
+
+**Decisão:** extrair a posição dos marcadores das Figs. 1 e 2 de 2008, que são vetoriais no PDF. Os valores estão em `tools/reference/figueiredo2008.csv`, com erro estimado de 0,003. A curva de mortas ficou de fora porque o centro do triângulo não coincide com o valor plotado.
+
+**Efeito na entrada 7:** os pontos do 3D dão 0,996, 0,875, 0,535 e 0,180 de saudáveis nas semanas 0 a 3. Isso confirma `p_HIV = 0,005`, agora com leitura precisa.
+
+## 15. Validação do HIV em 2D
+**Data:** 2026-12-14
+
+**Resultado:** 200 amostras por tamanho, com o código do commit `31fef66`.
+
+| | L=700 | L=900 | Artigo de 2008 (L=900) |
+|---|---|---|---|
+| Pico de infectadas | 0,984 na semana 4 | 0,984 na semana 4 | 0,985 na semana 4 |
+| Saudáveis na semana 10 | 0,983 | 0,983 | 0,984 |
+| Curva média cruza 30% | semana 362 | semana 370 | cerca de 7 anos (364) |
+| Início da AIDS por amostra | 343 ± 96 semanas | 357 ± 70 semanas | não informado |
+| Fração final de saudáveis | 0,143 | 0,143 | 0,143 |
+| Maior diferença para os pontos do artigo | 0,038 | 0,014 | |
+
+**Leitura:** as três fases são reproduzidas. A comparação direta é a de L=900, o tamanho usado na figura. Com L=700, o declínio é um pouco mais rápido e varia mais entre amostras; não investigamos se é efeito do tamanho ou flutuação.
+
+**Espaço:** os quadros mostram as duas estruturas descritas no preprint, a onda simples e a fonte que emite anéis.
+
+## 16. Problemas encontrados na etapa 1
+**Data:** 2026-12-14
+
+- **Teste estatístico com tolerância arbitrária.** O teste da fração saudável inicial falhou com desvio de 0,0102 para um limite de 0,01. Antes de afrouxar o limite, medimos 60 seeds: a média concorda com a teoria (desvios abaixo de 2 erros-padrão). A tolerância passou a ser de 4 desvios-padrão medidos.
+- **Busca do início da AIDS.** Na infecção primária as saudáveis também ficam abaixo de 30%. A busca só começa depois que elas se recuperam.
+- **Amostras que nunca chegam à AIDS.** Na exploração inicial houve 1 caso em 104. Nas 400 simulações da validação não houve nenhum, mas o código continua preparado para isso.
+- **Erro obscuro ao esquecer uma função da doença.** Só com o `concept` no motor, o compilador reclamava da tabela de registro, sem citar a função ausente. Um `static_assert(Disease<...>)` no fim de cada arquivo de regras resolveu. O problema apareceu ao testar o guia de novas doenças em uma cópia do projeto.

@@ -9,7 +9,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 0 | Estrutura, build e testes | concluída |
-| 1 | Motor sequencial e HIV em 2D | a fazer |
+| 1 | Motor sequencial e HIV em 2D | concluída |
 | 2 | Paralelismo 2D com MPI | a fazer |
 | 3 | Extensão para 3D | a fazer |
 | 4 | Benchmarks de strong e weak scaling | a fazer |
@@ -33,7 +33,7 @@ Aquele trabalho, em Python com NumPy, dividia a grade em faixas horizontais com 
 | `threading` e `multiprocessing` | C++20 e MPI |
 | Regras determinísticas | Regras probabilísticas, reprodutíveis com qualquer número de processos |
 
-## Compilar e testar
+## Compilar e rodar
 
 Requisitos: g++ 13 ou outro compilador com C++20, CMake 3.24+ e, a partir da etapa 2, OpenMPI. A primeira configuração precisa de internet para baixar as bibliotecas de teste e de JSON.
 
@@ -45,11 +45,49 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Ainda não há simulação para executar; ela chega na etapa 1.
+Rodar uma simulação:
+
+```bash
+./build/cellsim configs/hiv_2d.json
+```
+
+A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `frames.bin` (imagens da grade) e `meta.json` (parâmetros e formato). Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet`.
+
+Gráficos, em Python:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python tools/plot_series.py results/hiv_2d
+python tools/plot_frames.py results/hiv_2d --steps 5 18 25 200 --crop 500 430 200 200
+```
+
+Repetir a validação do HIV (200 simulações, cerca de 3 minutos em 8 núcleos):
+
+```bash
+python tools/ensemble.py configs/hiv_2d_900.json --samples 200
+python tools/validate_hiv.py results/hiv_2d_900_ensemble --lattice square
+```
+
+## Como funciona
+
+| Pasta | Conteúdo |
+|---|---|
+| `src/core/` | motor genérico: grade, vizinhança, bordas, números aleatórios e saída |
+| `src/diseases/` | regras de cada doença |
+| `src/app/` | programa de linha de comando |
+| `configs/` | parâmetros das simulações |
+| `tests/` | testes automáticos |
+| `tools/` | gráficos, ensembles e validação em Python |
+
+A cada passo, o motor conta as vizinhas de cada célula e pergunta à doença qual é o próximo estado. A doença não conhece a dimensão da grade nem a divisão entre processos. Os sorteios dependem apenas da seed, da célula e do passo, de modo que o resultado não muda com a ordem de cálculo.
+
+Os testes comparam o motor com uma implementação ingênua e independente, em 2D e 3D, e conferem o gerador aleatório com os vetores oficiais do Philox.
 
 ## Modelos
 
-### HIV (em implementação)
+### HIV
 
 Cada célula está **saudável**, **infectada-A1** (transmite livremente), **infectada-A2** (já reconhecida pelo sistema imune) ou **morta**. Um passo equivale a uma semana, e as bordas são periódicas.
 
@@ -69,6 +107,18 @@ Cada célula está **saudável**, **infectada-A1** (transmite livremente), **inf
 
 Há duas configurações 3D porque o texto e as figuras do artigo de 2008 não coincidem. Os valores da coluna "figura" foram **inferidos por este projeto**, não declarados pelos autores. A análise está em [docs/decisoes.md](docs/decisoes.md).
 
+#### Resultado em 2D
+
+![Curvas do modelo sobre os pontos do artigo](docs/img/hiv_2d_validacao.png)
+
+As três fases aparecem: infecção aguda com pico na semana 4, latência de anos e queda das células saudáveis abaixo de 30%, limiar associado à AIDS. A curva média cruza esse limiar na semana 370, cerca de 7 anos, como no artigo. A maior diferença para os pontos publicados é de 0,014.
+
+![Grade nas semanas 5, 18, 25 e 200](docs/img/hiv_2d_quadros.png)
+
+A latência longa vem de estruturas espaciais raras. Uma onda simples passa e some; uma "fonte" emite anéis sem parar, até tomar o tecido.
+
+A versão 3D já roda no motor, mas ainda não foi validada (etapa 3).
+
 **Referências**
 
 - R. M. Zorzenon dos Santos e S. Coutinho, "Dynamics of HIV Infection: A Cellular Automata Approach", *Physical Review Letters* 87, 168102 (2001). [doi:10.1103/PhysRevLett.87.168102](https://doi.org/10.1103/PhysRevLett.87.168102). O texto consultado foi o preprint de 2000, "On the Dynamics of the Evolution of HIV Infection", [arXiv:cond-mat/0008081](https://arxiv.org/abs/cond-mat/0008081).
@@ -78,11 +128,11 @@ Os PDFs não são distribuídos aqui por direitos autorais. Para consultá-los, 
 
 ## Desempenho
 
-Medições previstas para a etapa 4: strong e weak scaling, comparando 2D e 3D.
+A versão sequencial processa cerca de 117 milhões de células por segundo em 2D (Intel i7-11800H, um núcleo, WSL2). Strong e weak scaling, com comparação entre 2D e 3D, vêm na etapa 4.
 
 ## Adicionar uma doença
 
-O guia passo a passo será escrito na etapa 1, junto com as primeiras regras. A meta é que uma doença nova exija um arquivo de regras, um de configuração e uma linha de registro, sem mexer no motor.
+Uma doença nova exige um arquivo de regras, um de configuração e duas linhas de registro, sem mexer no motor. O passo a passo está em [docs/adicionar-doenca.md](docs/adicionar-doenca.md).
 
 ## Limitações
 
@@ -91,4 +141,5 @@ O guia passo a passo será escrito na etapa 1, junto com as primeiras regras. A 
 
 ## Documentação
 
+- [docs/adicionar-doenca.md](docs/adicionar-doenca.md): como adicionar uma doença.
 - [docs/decisoes.md](docs/decisoes.md): decisões, alternativas e o que não funcionou.
