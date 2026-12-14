@@ -237,3 +237,45 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 - Um erro de configuração encerra todos os processos, sem travar.
 
 **Medição preliminar, sem rigor de benchmark:** em uma grade 3000×3000, 4 processos rendem cerca de 2,9x e 8 rendem cerca de 4,3x sobre o sequencial. O ganho menor que o ideal será investigado na etapa 4.
+
+## 21. Várias vistas por execução
+**Data:** 2026-12-14
+
+**Contexto:** a saída guardava uma única região por execução. Em 3D, a página precisa de uma fatia nítida e de um volume leve. O estado completo de 300³ ocupa 27 MB por passo.
+
+**Decisão:** a configuração traz uma lista de vistas, cada uma com região, intervalo, fator de redução e arquivo próprio.
+
+**Redução por maioria:** cada bloco de 3×3×3 células vira o estado mais comum. Pegar uma célula por bloco seria mais simples, mas as ondas se repetem a cada 7 células, e a amostragem regular criaria padrões falsos. A contrapartida é que estruturas menores que o bloco podem sumir.
+
+## 22. Rede triangular em grade inclinada
+**Data:** 2026-12-14
+
+**Contexto:** o artigo de 2008 também usa uma rede com 6 vizinhas e R=3.
+
+**Decisão:** representá-la na mesma grade quadrada, com coordenadas inclinadas: as vizinhas são as 4 laterais e duas diagonais. Um teste confere que, na posição real, todas ficam à mesma distância.
+
+**Limite:** as imagens dessa rede saem deformadas, porque a grade é desenhada como quadrada.
+
+## 23. Validação do HIV em 3D
+**Data:** 2026-12-14
+
+**Resultado:** L=300, código do commit `563ebeb`.
+
+| | Figura (40 amostras) | Texto (24 amostras) | Artigo de 2008 |
+|---|---|---|---|
+| Pico de infectadas | semana 5 | semanas 3 e 4 | semana 5 (Fig. 2) |
+| Início da AIDS, desde t=0 | 108,2 ± 11,7 semanas | 67,4 ± 3,4 semanas | 107,5 ± 11,8 semanas (Fig. 6, τ=4) |
+| Maior diferença para a Fig. 2 | 0,025 | 0,62 | |
+
+**Leitura:**
+- Os valores inferidos na entrada 7 reproduzem a média e também a dispersão da Fig. 6. Os do texto não reproduzem a Fig. 2. A inferência fica bem apoiada, embora só os autores possam confirmá-la.
+- A coincidência vale para a contagem desde t=0. Contada desde o fim da infecção primária, a nossa latência seria de 98 semanas. Isso indica que o artigo conta desde o início da simulação, a dúvida da entrada 8. Continuamos registrando as duas.
+- As três fases também aparecem com os valores do texto, só que mais rápidas. O comportamento qualitativo não depende dessa escolha.
+
+**Rede triangular:** 200 amostras com L=900. Pico de 0,956 na semana 4 (artigo: 0,957) e diferença máxima de 0,016 para a Fig. 1.
+
+## 24. Problemas encontrados na etapa 3
+**Data:** 2026-12-14
+
+- **Teste que parecia completo e não era.** A escolha automática da malha de processos nunca corta os três eixos com até 8 processos, então a passagem dos cantos por três trocas não era exercitada. `MpiComm` passou a aceitar uma malha definida por quem chama, e os testes percorrem todas as malhas possíveis.
+- **Gravação mais lenta que a simulação.** Com 8 processos, a primeira execução completa de 300³ rendeu só 1,8x. A redução do volume zerava 256 contadores por bloco de 27 células. Com um contador por grupo, o tempo caiu de 65 s para 33 s, com saída idêntica.

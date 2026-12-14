@@ -11,7 +11,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 | 0 | Estrutura, build e testes | concluída |
 | 1 | Motor sequencial e HIV em 2D | concluída |
 | 2 | Paralelismo 2D com MPI | concluída |
-| 3 | Extensão para 3D | a fazer |
+| 3 | Extensão para 3D | concluída |
 | 4 | Benchmarks de strong e weak scaling | a fazer |
 | 5 | Página estática com animações e gráficos | a fazer |
 | 6 | Novas doenças: tumor com difusão de oxigênio e infecção viral aguda | a fazer |
@@ -50,9 +50,10 @@ Rodar uma simulação:
 ```bash
 ./build/cellsim configs/hiv_2d.json                      # sequencial
 mpirun -np 8 ./build/cellsim_mpi configs/hiv_2d.json     # 8 processos, mesmo resultado
+mpirun -np 8 ./build/cellsim_mpi configs/hiv_3d_figura.json   # 300×300×300
 ```
 
-A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `frames.bin` (imagens da grade) e `meta.json` (parâmetros e formato). Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet`.
+A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `meta.json` (parâmetros e formato) e um arquivo `.bin` para cada vista da grade definida na configuração. Em 3D, as vistas são uma fatia em resolução cheia e um volume reduzido. Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet`.
 
 Gráficos, em Python:
 
@@ -62,13 +63,19 @@ pip install -r requirements.txt
 
 python tools/plot_series.py results/hiv_2d
 python tools/plot_frames.py results/hiv_2d --steps 5 18 25 200 --crop 500 430 200 200
+python tools/plot_frames.py results/hiv_3d_figura --view slice --steps 5 52 80 120
 ```
 
-Repetir a validação do HIV (200 simulações, cerca de 3 minutos em 8 núcleos):
+Repetir as validações do HIV, com tempos medidos em 8 núcleos:
 
 ```bash
+# 2D: 200 simulações, cerca de 3 minutos
 python tools/ensemble.py configs/hiv_2d_900.json --samples 200
 python tools/validate_hiv.py results/hiv_2d_900_ensemble --lattice square
+
+# 3D: 40 simulações, cerca de 16 minutos
+python tools/ensemble.py configs/hiv_3d_figura.json --samples 40
+python tools/validate_hiv.py results/hiv_3d_figura_ensemble --lattice cubic
 ```
 
 ## Como funciona
@@ -90,7 +97,7 @@ A grade é dividida em blocos, um por processo. Cada bloco tem uma moldura de c�
 
 O programa testa as formas possíveis de dividir a grade e escolhe a que troca menos células. Em uma grade quadrada, 4 processos viram 4 faixas e 8 viram blocos 2×4.
 
-**O resultado é idêntico, byte a byte, ao da versão sequencial.** Os testes verificam isso a cada passo com 1, 2, 3, 4, 6 e 8 processos, inclusive em grades que não se dividem exatamente.
+**O resultado é idêntico, byte a byte, ao da versão sequencial.** Os testes verificam isso em 2D e 3D, a cada passo, com 1, 2, 3, 4, 6 e 8 processos, inclusive em grades que não se dividem exatamente.
 
 ### Testes
 
@@ -116,7 +123,7 @@ Cada célula está **saudável**, **infectada-A1** (transmite livremente), **inf
 | `p_HIV` (fração inicial de A1) | 0,05 | 0,005 | 0,05 |
 | `p_infec` | 1e-5 | 1e-6 | 1e-5 |
 
-Há duas configurações 3D porque o texto e as figuras do artigo de 2008 não coincidem. Os valores da coluna "figura" foram **inferidos por este projeto**, não declarados pelos autores. A análise está em [docs/decisoes.md](docs/decisoes.md).
+Há duas configurações 3D porque o texto e as figuras do artigo de 2008 não coincidem. Os valores da coluna "figura" foram **inferidos por este projeto**, não declarados pelos autores, e reproduzem os resultados publicados. A análise está em [docs/decisoes.md](docs/decisoes.md).
 
 #### Resultado em 2D
 
@@ -128,7 +135,24 @@ As três fases aparecem: infecção aguda com pico na semana 4, latência de ano
 
 A latência longa vem de estruturas espaciais raras. Uma onda simples passa e some; uma "fonte" emite anéis sem parar, até tomar o tecido.
 
-A versão 3D já roda no motor, mas ainda não foi validada (etapa 3).
+#### Resultado em 3D
+
+![Curvas do modelo 3D sobre os pontos do artigo](docs/img/hiv_3d_validacao.png)
+
+As três fases se mantêm, com as diferenças que o artigo de 2008 descreve: o pico vem uma semana depois do 2D e a latência cai de cerca de 7 para 2 anos, já que cada célula tem 26 vizinhas em vez de 8.
+
+| | Configuração "figura" | Artigo de 2008 | Configuração "texto" |
+|---|---|---|---|
+| Pico de infectadas | semana 5 | semana 5 | semanas 3 e 4 |
+| Saudáveis abaixo de 30% | 108 ± 12 semanas | 107,5 ± 11,8 semanas (Fig. 6) | 67 ± 3 semanas |
+| Maior diferença para os pontos da Fig. 2 | 0,025 | | 0,62 |
+| Simulações | 40 | 50 (Fig. 6) | 24 |
+
+![Fatia da grade 3D nas semanas 5, 52, 80 e 120](docs/img/hiv_3d_fatias.png)
+
+A imagem é uma fatia no meio do volume. As ondas são cascas de cubos, que no corte aparecem como quadrados.
+
+A rede triangular, também estudada no artigo, está em `configs/hiv_2d_triangular.json` e reproduz a curva publicada com diferença máxima de 0,016.
 
 **Referências**
 
