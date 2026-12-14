@@ -104,16 +104,18 @@ Em `src/diseases/registry.cpp`, inclua o arquivo e acrescente uma linha à tabel
   "steps": 200,
   "step_unit": "passo",
   "seed": 1,
-  "frames": { "schedule": [{ "from": 0, "to": 200, "every": 2 }] }
+  "views": [{ "name": "grid", "schedule": [{ "from": 0, "to": 200, "every": 2 }] }]
 }
 ```
 
 | Campo | Significado |
 |---|---|
 | `grid.size` | `[x, y]` para 2D ou `[x, y, z]` para 3D |
-| `grid.neighborhood` | `moore` (inclui diagonais) ou `von_neumann` (só lados ou faces) |
-| `frames.schedule` | trechos em que se salvam quadros; `every` é o intervalo em passos |
-| `frames.origin`, `frames.size` | recorte salvo; opcionais, o padrão é a grade toda |
+| `grid.neighborhood` | `moore` (inclui diagonais), `von_neumann` (só lados ou faces) ou `triangular` (6 vizinhas, só em 2D) |
+| `views` | regiões da grade salvas em imagem, cada uma em um arquivo `<name>.bin`; opcional |
+| `views[].schedule` | trechos em que se salvam quadros; `every` é o intervalo em passos |
+| `views[].origin`, `views[].size` | recorte salvo; o padrão é a grade toda. Em 3D, `size` com `z = 1` é uma fatia |
+| `views[].reduce` | resume blocos de N células por lado no estado mais comum; útil para volumes 3D |
 
 ## 5. Compile e rode
 
