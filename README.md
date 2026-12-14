@@ -18,7 +18,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 
 ## Ponto de partida
 
-O projeto nasce do **Game of Life paralelo**, trabalho da disciplina de Computação Paralela e Sistemas Distribuídos:
+Este é um projeto próprio, de portfólio. A ideia nasceu de um trabalho anterior, o **Game of Life paralelo**, feito durante a graduação:
 
 - GitHub: <https://github.com/Gabriella-gssp/game-of-life-paralelo>
 - Cópia local usada como referência: `~/ProgParalelaDistribuida`
