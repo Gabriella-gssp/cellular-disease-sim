@@ -1,0 +1,10 @@
+{
+  "name": "game_of_life",
+  "disease": "game_of_life",
+  "params": { "p_alive": 0.3 },
+  "grid": { "size": [200, 150], "neighborhood": "moore" },
+  "steps": 300,
+  "step_unit": "geração",
+  "seed": 42,
+  "frames": { "schedule": [{ "from": 0, "to": 300, "every": 1 }] }
+}
