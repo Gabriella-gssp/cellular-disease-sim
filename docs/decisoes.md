@@ -173,7 +173,7 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 ## 15. Validação do HIV em 2D
 **Data:** 2026-12-14
 
-**Resultado:** 200 amostras por tamanho, com o código do commit `31fef66`.
+**Resultado:** 200 amostras por tamanho, com o código do commit `4189dca`.
 
 | | L=700 | L=900 | Artigo de 2008 (L=900) |
 |---|---|---|---|
