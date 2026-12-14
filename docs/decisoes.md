@@ -279,3 +279,63 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 
 - **Teste que parecia completo e não era.** A escolha automática da malha de processos nunca corta os três eixos com até 8 processos, então a passagem dos cantos por três trocas não era exercitada. `MpiComm` passou a aceitar uma malha definida por quem chama, e os testes percorrem todas as malhas possíveis.
 - **Gravação mais lenta que a simulação.** Com 8 processos, a primeira execução completa de 300³ rendeu só 1,8x. A redução do volume zerava 256 contadores por bloco de 27 células. Com um contador por grupo, o tempo caiu de 65 s para 33 s, com saída idêntica.
+
+## 25. Contagem de vizinhas mais rápida
+**Data:** 2026-12-14
+
+**Contexto:** antes de medir a escalabilidade, convinha acelerar o sequencial. Um programa lento escala melhor só porque a comunicação pesa menos.
+
+**Decisão:** três mudanças no motor, com resultados idênticos aos de antes.
+- Cada linha vizinha é traduzida em pesos uma única vez, e não uma vez por vizinha. O laço de somas fica sem consultas a tabela, e o compilador o vetoriza.
+- As somas usam 16 bits quando a doença tem até 2 canais.
+- A contagem dos grupos usa quatro contadores alternados por estado.
+
+**Resultado:** medianas de 4 medições alternadas, na tomada, em milhões de células por segundo.
+
+| | Antes | Depois | Ganho |
+|---|---|---|---|
+| 2D, sequencial | 154 | 221 | 43% |
+| 2D, 8 processos | 655 | 1083 | 65% |
+| 3D, sequencial | 73 | 108 | 48% |
+| 3D, 8 processos | 266 | 501 | 88% |
+
+**Alternativa não adotada:** compilar para instruções AVX2 ou para o processador local. Ganhou de 25% a 30% em um teste isolado, feito antes da soma em 16 bits, mas o executável deixaria de rodar em qualquer máquina x86-64.
+
+## 26. Como medir o desempenho
+**Data:** 2026-12-14
+
+**Contexto:** as primeiras medições caíram de 35% a 40% de um minuto para o outro. O notebook tinha saído da tomada.
+
+**Decisão:**
+- Cada rodada mede todos os casos em ordem sorteada, e o speedup usa o sequencial da mesma rodada.
+- O script não começa na bateria e descarta a rodada em que a energia cair.
+- A referência é o programa sequencial sem MPI, e não o paralelo com 1 processo.
+- O teto da máquina é medido com cópias independentes, sem comunicação.
+
+## 27. O que limita o speedup
+**Data:** 2026-12-14
+
+**Resultado:** com 8 processos, 3,8x em 2D e 4,1x em 3D, contra um teto de 5,0x e 4,9x.
+
+**Do teto até o medido: espera.** Os processos passam 21% (2D) e 17% (3D) do tempo aguardando os outros na soma das contagens. A troca de bordas custa até 1%. A espera se espalha por todos os processos, sem um que seja sempre o mais lento, o que sugere atrasos passageiros e não uma divisão desigual.
+
+**De 8x até o teto: a máquina.** A primeira hipótese era a frequência do processador, e a segunda, a memória. Dois testes, com 5 repetições e 8 cópias simultâneas:
+
+| Carga | Ganho com 8 cópias |
+|---|---|
+| Laço simples, só com registradores | 7,1x |
+| Laço vetorial com 4 KB de dados | 5,1x |
+| Simulador, de 512² a 4096² e de 64³ a 256³ | 4,9x a 5,2x |
+
+- A memória não é a causa principal: o limite é o mesmo com dados que cabem no cache de cada núcleo.
+- O limite depende do tipo de cálculo. Isso combina com queda de frequência sob carga vetorial, mas também com duas cópias dividindo um núcleo físico.
+- Não dá para separar as duas: o WSL2 não informa a frequência, e sua numeração de CPUs não corresponde aos núcleos físicos. As CPUs 0 e 1, que deveriam dividir um núcleo, renderam 1,98x juntas.
+
+**Forma da divisão:** com 8 processos, cortar só em x foi a pior escolha (3,65x contra 3,80x em 2D; 3,68x contra 4,09x em 3D), pois essas bordas ficam espalhadas na memória. Em 2D, as demais formas ficam dentro da variação entre rodadas. A escolha automática ficou entre as melhores nos dois casos.
+
+## 28. Tentativas da etapa 4 que não ajudaram
+**Data:** 2026-12-14
+
+- **Somar as contagens em lotes de 64 passos.** A espera na soma caiu de cerca de 20% para quase zero, mas passou para a troca de bordas, e a velocidade não melhorou. O código foi desfeito.
+- **Fixar cada processo em um núcleo.** Sem diferença em relação ao padrão, o que combina com a numeração virtual do WSL2.
+- **Erro no script de medição.** As cópias simultâneas regravavam o mesmo arquivo de configuração enquanto outras o liam. Agora ele é gravado uma vez só.

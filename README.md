@@ -12,7 +12,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 | 1 | Motor sequencial e HIV em 2D | concluída |
 | 2 | Paralelismo 2D com MPI | concluída |
 | 3 | Extensão para 3D | concluída |
-| 4 | Benchmarks de strong e weak scaling | a fazer |
+| 4 | Benchmarks de strong e weak scaling | concluída |
 | 5 | Página estática com animações e gráficos | a fazer |
 | 6 | Novas doenças: tumor com difusão de oxigênio e infecção viral aguda | a fazer |
 
@@ -53,7 +53,7 @@ mpirun -np 8 ./build/cellsim_mpi configs/hiv_2d.json     # 8 processos, mesmo re
 mpirun -np 8 ./build/cellsim_mpi configs/hiv_3d_figura.json   # 300×300×300
 ```
 
-A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `meta.json` (parâmetros e formato) e um arquivo `.bin` para cada vista da grade definida na configuração. Em 3D, as vistas são uma fatia em resolução cheia e um volume reduzido. Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet`.
+A saída vai para `results/hiv_2d/`: `series.csv` (células por estado a cada passo), `meta.json` (parâmetros e formato) e um arquivo `.bin` para cada vista da grade definida na configuração. Em 3D, as vistas são uma fatia em resolução cheia e um volume reduzido. Opções: `--seed N`, `--out PASTA`, `--no-frames`, `--quiet` e, na versão paralela, `--process-grid 2x4x1` para escolher a divisão da grade.
 
 Gráficos, em Python:
 
@@ -66,7 +66,7 @@ python tools/plot_frames.py results/hiv_2d --steps 5 18 25 200 --crop 500 430 20
 python tools/plot_frames.py results/hiv_3d_figura --view slice --steps 5 52 80 120
 ```
 
-Repetir as validações do HIV, com tempos medidos em 8 núcleos:
+Repetir as validações do HIV, com tempos medidos em 8 núcleos antes da otimização da etapa 4:
 
 ```bash
 # 2D: 200 simulações, cerca de 3 minutos
@@ -88,6 +88,7 @@ python tools/validate_hiv.py results/hiv_3d_figura_ensemble --lattice cubic
 | `configs/` | parâmetros das simulações |
 | `tests/` | testes automáticos |
 | `tools/` | gráficos, ensembles e validação em Python |
+| `bench/` | medição de desempenho e resultados em CSV |
 
 A cada passo, o motor conta as vizinhas de cada célula e pergunta à doença qual é o próximo estado. A doença não conhece a dimensão da grade nem a divisão entre processos. Os sorteios dependem apenas da seed, da célula e do passo, de modo que o resultado não muda com a ordem de cálculo.
 
@@ -163,7 +164,33 @@ Os PDFs não são distribuídos aqui por direitos autorais. Para consultá-los, 
 
 ## Desempenho
 
-A versão sequencial processa cerca de 117 milhões de células por segundo em 2D (Intel i7-11800H, um núcleo, WSL2). Os benchmarks de strong e weak scaling da versão paralela, com comparação entre 2D e 3D, vêm na etapa 4.
+Com 8 processos, a simulação fica **3,8 vezes mais rápida em 2D e 4,1 vezes em 3D** que a versão sequencial, feita sem MPI. As medidas são de um notebook com Intel i7-11800H (8 núcleos), sob WSL2.
+
+![Speedup e eficiência em 2D e 3D](docs/img/desempenho.png)
+
+Pontos: mediana de 7 rodadas. Faixas: menor e maior valor. No strong scaling, a grade é fixa, com 16,8 milhões de células (4096² e 256³). No weak scaling, são 2,1 milhões de células por processo.
+
+| Processos | Speedup 2D | Speedup 3D | Teto 2D | Teto 3D | Espera 2D | Espera 3D | Bordas 2D | Bordas 3D |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1,0x | 1,0x | 1,0x | 1,0x | 0% | 0% | 0,2% | 0,9% |
+| 2 | 1,7x | 1,7x | 1,7x | 1,7x | 1% | 1% | 0,2% | 0,9% |
+| 4 | 2,6x | 2,6x | 3,0x | 3,1x | 14% | 12% | 0,2% | 0,9% |
+| 8 | 3,8x | 4,1x | 5,0x | 4,9x | 21% | 17% | 0,3% | 1,0% |
+| 16 | 5,4x | 5,8x | 6,5x | 6,4x | 19% | 17% | 2,8% | 3,0% |
+
+- **Teto:** ganho de várias cópias independentes do programa sequencial, sem comunicação. É o máximo que se pode esperar desta máquina. Com 8 processos, a versão paralela alcança 76% dele em 2D e 83% em 3D.
+- **Espera:** parte do tempo em que os processos aguardam uns aos outros na soma das contagens, a cada passo. É a maior perda da versão paralela.
+- **Bordas:** parte do tempo gasta na troca de bordas. É pequena mesmo em 3D, onde as bordas são maiores.
+- **2D e 3D:** os dois escalam de forma parecida. Em valores absolutos, o 3D é mais lento: 103 milhões de células por segundo no sequencial, contra 241 milhões em 2D, porque cada célula tem 26 vizinhas em vez de 8.
+
+O teto de cerca de 5x não vem da memória: um laço que cabe no cache de cada núcleo para no mesmo ponto. As causas possíveis são a queda de frequência do processador sob carga e a distribuição dos processos pelo Windows, que não dá para separar de dentro do WSL2. Os detalhes estão em [docs/decisoes.md](docs/decisoes.md), entradas 25 a 28.
+
+Repetir as medições, cerca de 35 minutos com a máquina livre e na tomada:
+
+```bash
+python bench/run_benchmarks.py --rounds 7
+python bench/plot_benchmarks.py
+```
 
 ## Adicionar uma doença
 
@@ -172,6 +199,7 @@ Uma doença nova exige um arquivo de regras, um de configuração e duas linhas 
 ## Limitações
 
 - Os modelos reproduzem comportamento qualitativo, não pacientes reais.
+- O desempenho foi medido em um só notebook; não há testes em vários computadores.
 - A versão final do artigo de 2001 não foi conferida; as regras vêm do preprint e coincidem com as do artigo de 2008.
 
 ## Documentação
