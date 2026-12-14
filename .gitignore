@@ -1,0 +1,31 @@
+# Artigos de referência: protegidos por direitos autorais, citados com link no README
+docs/referencias/*.pdf
+docs/referencias/*.PDF
+
+# Saídas brutas das simulações (podem ser enormes em 3D).
+# Os dados reduzidos usados pela página ficam em web/data/, que É versionada.
+/results/
+
+# Configuração local do Claude Code
+.claude/settings.local.json
+
+# Build C++ / CMake
+/build*/
+CMakeUserPresets.json
+compile_commands.json
+*.o
+*.a
+*.so
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editores, SO e temporários
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.log
+core.[0-9]*
