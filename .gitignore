@@ -6,6 +6,9 @@ docs/referencias/*.PDF
 # Os dados reduzidos usados pela página ficam em web/data/, que É versionada.
 /results/
 
+# Anotações de estudo, mantidas só na máquina local
+docs/guia-cpp.md
+
 # Configuração local do Claude Code
 .claude/settings.local.json
 
