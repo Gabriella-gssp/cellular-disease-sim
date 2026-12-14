@@ -1,0 +1,4 @@
+#pragma once
+namespace cellsim {
+inline constexpr const char* kVersion = "@version@";
+}

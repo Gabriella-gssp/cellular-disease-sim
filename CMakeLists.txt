@@ -30,5 +30,21 @@ set(DOCTEST_WITH_TESTS OFF CACHE BOOL "" FORCE)
 set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(nlohmann_json doctest)
 
+# O núcleo é só de cabeçalhos: templates precisam estar visíveis onde são usados.
+add_library(cellsim_core INTERFACE)
+target_include_directories(cellsim_core INTERFACE src)
+target_link_libraries(cellsim_core INTERFACE cellsim_warnings nlohmann_json::nlohmann_json)
+
+add_custom_target(cellsim_version
+  COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+          -DOUTPUT=${PROJECT_BINARY_DIR}/generated/version.hpp
+          -P ${PROJECT_SOURCE_DIR}/cmake/version.cmake
+  BYPRODUCTS ${PROJECT_BINARY_DIR}/generated/version.hpp)
+
+add_executable(cellsim src/app/main.cpp src/diseases/registry.cpp)
+target_include_directories(cellsim PRIVATE ${PROJECT_BINARY_DIR}/generated)
+target_link_libraries(cellsim PRIVATE cellsim_core)
+add_dependencies(cellsim cellsim_version)
+
 enable_testing()
 add_subdirectory(tests)
