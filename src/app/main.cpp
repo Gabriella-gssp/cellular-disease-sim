@@ -15,7 +15,8 @@ constexpr const char* kUsage =
     "  --seed N      troca a seed da configuração\n"
     "  --out PASTA   pasta de saída (padrão: results/<nome>)\n"
     "  --no-frames   grava só as séries temporais\n"
-    "  --quiet       não mostra o resumo\n";
+    "  --quiet       não mostra o resumo\n"
+    "  --process-grid XxYxZ   divisão entre processos, ex.: 2x4x1 (só cellsim_mpi)\n";
 
 std::uint64_t parse_seed(std::string_view text) {
   std::uint64_t value = 0;
@@ -23,6 +24,21 @@ std::uint64_t parse_seed(std::string_view text) {
   if (error != std::errc{} || end != text.data() + text.size())
     throw std::invalid_argument("--seed: esperado um inteiro não negativo");
   return value;
+}
+
+// Lê "2x4x1" como {2, 4, 1}.
+cellsim::Vec3 parse_process_grid(const std::string& text) {
+  cellsim::Vec3 grid{};
+  const char* at = text.data();
+  const char* const end = at + text.size();
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    const auto [next, error] = std::from_chars(at, end, grid[axis]);
+    const bool last = axis == 2;
+    if (error != std::errc{} || (last ? next != end : next == end || *next != 'x'))
+      throw std::invalid_argument("--process-grid: use o formato XxYxZ, por exemplo 2x4x1");
+    at = last ? next : next + 1;
+  }
+  return grid;
 }
 
 int run(int argc, char** argv) {
@@ -37,6 +53,7 @@ int run(int argc, char** argv) {
     };
     if (arg == "--seed") seed = value();
     else if (arg == "--out") options.out_dir = value();
+    else if (arg == "--process-grid") options.process_grid = parse_process_grid(value());
     else if (arg == "--no-frames") options.frames = false;
     else if (arg == "--quiet") options.quiet = true;
     else if (arg == "--help") { if (cellsim::AppSession::is_root()) std::cout << kUsage; return 0; }

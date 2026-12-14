@@ -67,6 +67,7 @@ class MpiComm {
   // em x segue junto na troca em y, e assim por diante.
   template <class T>
   void exchange(Grid<T>& grid) {
+    const double start = MPI_Wtime();
     for (std::size_t axis = 0; axis < 3; ++axis) {
       if (grid.ghost()[axis] == 0) continue;
       if (grid_of_processes_[axis] == 1) {
@@ -87,11 +88,23 @@ class MpiComm {
       MPI_Isend(grid.data(), 1, slab[kEdgeBefore], before, kToBefore, *cart_, &requests[3]);
       MPI_Waitall(4, requests.data(), MPI_STATUSES_IGNORE);
     }
+    times_.halo += MPI_Wtime() - start;
   }
 
   // Soma os valores de todos os processos; todos recebem o total.
   void sum(std::span<std::int64_t> values) const {
+    const double start = MPI_Wtime();
     MPI_Allreduce(MPI_IN_PLACE, values.data(), static_cast<int>(values.size()), MPI_INT64_T, MPI_SUM, *cart_);
+    times_.reduce += MPI_Wtime() - start;
+  }
+
+  CommTimes times() const { return times_; }
+
+  // Um valor de cada processo, reunidos no principal. Nos demais, devolve vazio.
+  std::vector<double> collect(double value) const {
+    std::vector<double> all(is_root() ? static_cast<std::size_t>(processes_) : 0);
+    MPI_Gather(&value, 1, MPI_DOUBLE, all.data(), 1, MPI_DOUBLE, 0, *cart_);
+    return all;
   }
 
   // Reúne no processo principal os pedaços de uma região da grade. Nos demais, devolve vazio.
@@ -194,6 +207,8 @@ class MpiComm {
   Vec3 grid_of_processes_{1, 1, 1};
   Domain domain_{};
   int rank_ = 0, processes_ = 1;
+  // "mutable" permite acumular o tempo em funções const: medir não altera a simulação.
+  mutable CommTimes times_;
   std::array<std::array<int, 2>, 3> neighbors_{};  // por eixo: {anterior, seguinte}
 };
 

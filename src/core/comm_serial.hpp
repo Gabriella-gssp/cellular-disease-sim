@@ -48,6 +48,12 @@ void wrap_axis(Grid<T>& grid, std::size_t axis) {
   copy(0, n[axis]);                   // início -> ghost do fim
 }
 
+// Tempo gasto em comunicação por um processo, incluída a espera pelos outros.
+struct CommTimes {
+  double halo = 0;    // troca de bordas
+  double reduce = 0;  // soma das contagens
+};
+
 class SerialComm {
  public:
   explicit SerialComm(const Vec3& global) : domain_(Domain::whole(global)) {}
@@ -58,6 +64,10 @@ class SerialComm {
   Vec3 process_grid() const { return {1, 1, 1}; }
   int processes() const { return 1; }
   bool is_root() const { return true; }
+
+  CommTimes times() const { return {}; }  // não há comunicação
+  // Um valor de cada processo, reunidos no principal.
+  std::vector<double> collect(double value) const { return {value}; }
 
   template <class T>
   void exchange(Grid<T>& grid) const {

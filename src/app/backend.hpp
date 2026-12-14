@@ -2,6 +2,9 @@
 // cellsim_mpi, este compilado com CELLSIM_USE_MPI definido.
 #pragma once
 
+#include <optional>
+#include <stdexcept>
+
 #ifdef CELLSIM_USE_MPI
 #include "core/comm_mpi.hpp"
 #else
@@ -13,6 +16,10 @@ namespace cellsim {
 #ifdef CELLSIM_USE_MPI
 
 using AppComm = MpiComm;
+
+inline AppComm make_comm(const Vec3& global, const Vec3& ghost, const std::optional<Vec3>& process_grid) {
+  return process_grid ? MpiComm(global, ghost, *process_grid) : MpiComm(global, ghost);
+}
 
 // Liga o MPI ao ser criado e o desliga ao ser destruído.
 class AppSession {
@@ -34,6 +41,11 @@ class AppSession {
 #else
 
 using AppComm = SerialComm;
+
+inline AppComm make_comm(const Vec3& global, const Vec3& ghost, const std::optional<Vec3>& process_grid) {
+  if (process_grid) throw std::invalid_argument("--process-grid só existe em cellsim_mpi");
+  return SerialComm(global, ghost);
+}
 
 class AppSession {
  public:

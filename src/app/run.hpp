@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <numeric>
 #include <optional>
 #include <vector>
 
@@ -20,12 +21,13 @@ struct RunOptions {
   std::filesystem::path out_dir;
   bool frames = true;
   bool quiet = false;
+  std::optional<Vec3> process_grid;  // vazio: escolha automática
 };
 
 template <Disease D>
 void run_disease(const RunConfig& config, const RunOptions& options) {
   Neighborhood neighborhood = make_neighborhood(config.neighborhood, config.dims);
-  AppComm comm(config.size, neighborhood.ghost);
+  AppComm comm = make_comm(config.size, neighborhood.ghost, options.process_grid);
   const bool root = comm.is_root();
   Engine<D, AppComm> engine(D::from_json(config.params), std::move(comm), std::move(neighborhood), config.seed);
 
@@ -57,7 +59,15 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
   const double seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
+  // Comunicação de cada processo. Inclui a espera: um processo que termina antes fica parado na
+  // troca de bordas até os vizinhos chegarem.
+  const CommTimes times = engine.comm().times();
+  const std::vector<double> halo = engine.comm().collect(times.halo);
+  const std::vector<double> reduce = engine.comm().collect(times.reduce);
   if (!root) return;
+  const auto mean = [](const std::vector<double>& v) {
+    return std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size());
+  };
 
   // Em 2D o eixo z é um detalhe interno; nos arquivos aparecem só as dimensões do usuário.
   const auto visible = [&](const Vec3& v) { return std::vector<int>(v.begin(), v.begin() + config.dims); };
@@ -72,6 +82,10 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
                       {"processes", engine.comm().processes()},
                       {"process_grid", visible(engine.comm().process_grid())},
                       {"elapsed_seconds", seconds},
+                      {"communication_seconds",
+                       {{"halo_mean", mean(halo)},
+                        {"halo_max", *std::max_element(halo.begin(), halo.end())},
+                        {"reduce_mean", mean(reduce)}}},
                       {"version", kVersion}};
   meta["views"] = nlohmann::json::array();
   for (const View& v : views) {
