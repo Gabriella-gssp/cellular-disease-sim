@@ -5,7 +5,6 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
-#include <numeric>
 #include <optional>
 #include <vector>
 
@@ -65,9 +64,6 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
   const std::vector<double> halo = engine.comm().collect(times.halo);
   const std::vector<double> reduce = engine.comm().collect(times.reduce);
   if (!root) return;
-  const auto mean = [](const std::vector<double>& v) {
-    return std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size());
-  };
 
   // Em 2D o eixo z é um detalhe interno; nos arquivos aparecem só as dimensões do usuário.
   const auto visible = [&](const Vec3& v) { return std::vector<int>(v.begin(), v.begin() + config.dims); };
@@ -83,9 +79,7 @@ void run_disease(const RunConfig& config, const RunOptions& options) {
                       {"process_grid", visible(engine.comm().process_grid())},
                       {"elapsed_seconds", seconds},
                       {"communication_seconds",
-                       {{"halo_mean", mean(halo)},
-                        {"halo_max", *std::max_element(halo.begin(), halo.end())},
-                        {"reduce_mean", mean(reduce)}}},
+                       {{"halo", halo}, {"reduce", reduce}}},  // um valor por processo
                       {"version", kVersion}};
   meta["views"] = nlohmann::json::array();
   for (const View& v : views) {
