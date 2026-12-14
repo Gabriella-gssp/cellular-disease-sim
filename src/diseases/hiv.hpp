@@ -68,4 +68,7 @@ struct Hiv {
   }
 };
 
+// Verifica o contrato aqui, onde o erro é fácil de entender, e não dentro do registro.
+static_assert(Disease<Hiv>);
+
 }  // namespace cellsim

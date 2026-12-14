@@ -34,4 +34,7 @@ struct GameOfLife {
   int group(State s) const { return s == 1 ? 1 : 0; }
 };
 
+// Verifica o contrato aqui, onde o erro é fácil de entender, e não dentro do registro.
+static_assert(Disease<GameOfLife>);
+
 }  // namespace cellsim
