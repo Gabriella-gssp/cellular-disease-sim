@@ -1,0 +1,20 @@
+{
+  "name": "web_hiv_2d",
+  "disease": "hiv",
+  "params": { "tau": 4, "r": 4, "p_hiv": 0.05, "p_repl": 0.99, "p_infec": 1e-5 },
+  "grid": { "size": [700, 700], "neighborhood": "moore" },
+  "steps": 728,
+  "step_unit": "semana",
+  "seed": 1,
+  "views": [
+    {
+      "name": "grid",
+      "origin": [100, 140],
+      "size": [400, 400],
+      "schedule": [
+        { "from": 0, "to": 30, "every": 1 },
+        { "from": 32, "to": 468, "every": 2 }
+      ]
+    }
+  ]
+}
