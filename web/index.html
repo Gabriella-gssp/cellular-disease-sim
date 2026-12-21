@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de doenças com autômatos celulares</title>
+<meta name="description" content="Como o HIV se espalha entre as células de um tecido, simulado em 2D e 3D com autômatos celulares em C++ e MPI.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23257de0' d='M0 0h16v16H0z'/%3E%3Cpath fill='none' stroke='%23f2b705' stroke-width='2' d='M3 3h10v10H3z'/%3E%3Cpath fill='%23e8601c' d='M6 6h4v4H6z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+  <h1>O HIV dentro de um tecido, célula por célula</h1>
+  <p class="lead">Cada ponto das imagens é uma célula do corpo, que muda de estado conforme as vizinhas. Dessas regras locais surgem as três fases da infecção: a aguda, a latência de anos e a AIDS.</p>
+  <p class="notice"><strong>Modelo qualitativo, não clínico.</strong> As simulações são simplificadas, com fins de estudo. Não servem para diagnóstico, prognóstico ou decisão de tratamento.</p>
+  <noscript><p class="error">As animações e os gráficos precisam de JavaScript.</p></noscript>
+</header>
+
+<main>
+<section id="tecido-2d">
+  <h2>Tecido em 2D</h2>
+  <p>Depois da infecção aguda, quase todo o tecido se recupera. Restam ondas que passam e somem e, mais raras, <strong>fontes</strong> que emitem anéis sem parar. São elas que tomam o tecido ao longo dos anos.</p>
+  <div class="simulation">
+    <div>
+      <canvas data-role="grid" class="pixels" role="img" aria-label="Recorte do tecido em 2D, colorido pelo estado de cada célula"></canvas>
+      <div data-role="legend"></div>
+    </div>
+    <div>
+      <div class="controls">
+        <button type="button" class="primary" data-role="play">Reproduzir</button>
+        <button type="button" data-role="restart">Do início</button>
+        <label>Velocidade
+          <select data-role="speed">
+            <option value="4">4 semanas/s</option>
+            <option value="10" selected>10 semanas/s</option>
+            <option value="30">30 semanas/s</option>
+          </select>
+        </label>
+        <input type="range" min="0" value="0" data-role="slider" aria-label="Semana da simulação">
+      </div>
+      <p class="now"><span data-role="week">Semana</span> <span data-role="status" class="status" role="status"></span></p>
+      <ul class="numbers" data-role="numbers"></ul>
+      <div data-role="chart"></div>
+      <p class="note">Clique no gráfico para ir a uma semana. As curvas são da grade inteira, de 700×700 células; a imagem mostra um recorte de 400×400, até a semana 468.</p>
+    </div>
+  </div>
+</section>
+
+<section id="tecido-3d">
+  <h2>Tecido em 3D</h2>
+  <p>Com 26 vizinhas por célula em vez de 8, a infecção avança mais rápido: a latência cai de cerca de 7 para 2 anos. As ondas viram cascas de cubos.</p>
+  <div class="simulation">
+    <div>
+      <fieldset class="views">
+        <legend>Vista</legend>
+        <label><input type="radio" name="vista" value="slice" checked> Fatia</label>
+        <label><input type="radio" name="vista" value="volume"> Volume</label>
+      </fieldset>
+      <canvas data-role="slice" class="pixels" role="img" aria-label="Fatia no meio do tecido em 3D, colorida pelo estado de cada célula"></canvas>
+      <canvas data-role="volume" class="volume" tabindex="0" role="img" aria-label="Volume do tecido em 3D. Use as setas para girar." hidden></canvas>
+      <div data-role="legend"></div>
+    </div>
+    <div>
+      <div class="controls">
+        <button type="button" class="primary" data-role="play">Reproduzir</button>
+        <button type="button" data-role="restart">Do início</button>
+        <label>Velocidade
+          <select data-role="speed">
+            <option value="4">4 semanas/s</option>
+            <option value="10" selected>10 semanas/s</option>
+            <option value="30">30 semanas/s</option>
+          </select>
+        </label>
+        <input type="range" min="0" value="0" data-role="slider" aria-label="Semana da simulação">
+      </div>
+      <div class="options" data-role="volume-options" hidden>
+        <fieldset data-role="states"><legend>Células visíveis</legend></fieldset>
+        <label>Corte <input type="range" min="10" max="100" value="100" data-role="cut"></label>
+      </div>
+      <p class="now"><span data-role="week">Semana</span> <span data-role="status" class="status" role="status"></span></p>
+      <ul class="numbers" data-role="numbers"></ul>
+      <div data-role="chart"></div>
+      <p class="note" data-role="slice-note">A imagem é uma fatia de 300×300 no meio de um cubo com 27 milhões de células. As curvas são do cubo inteiro.</p>
+      <p class="note" data-role="volume-note" hidden>Arraste para girar. Cada cubinho resume 3×3×3 células pelo estado mais comum, então detalhes menores somem. O volume vai até a semana 150 e baixa cerca de 5 MB.</p>
+    </div>
+  </div>
+</section>
+
+<section id="validacao">
+  <h2>Comparação com o artigo</h2>
+  <p>As linhas são a média das simulações deste projeto, e as faixas, o desvio-padrão. Os círculos são os pontos publicados por Figueirêdo e colegas em 2008. A maior diferença é de 0,014 em 2D e 0,025 em 3D, em uma escala de 0 a 1.</p>
+  <div id="legenda-validacao"></div>
+  <h3>2D: 200 simulações de 900×900</h3>
+  <div class="pair" id="validacao-2d"></div>
+  <h3>3D: 40 simulações de 300×300×300</h3>
+  <div class="pair" id="validacao-3d"></div>
+  <p class="note">Em 3D, dois parâmetros foram inferidos das figuras do artigo, porque os valores do texto não as reproduzem: a fração inicial de infectadas (0,005) e a chance de uma célula reposta já nascer infectada (1 em 1 milhão).</p>
+  <details><summary>Ver os valores em tabela</summary><div class="pair" ><div id="tabela-2d"></div><div id="tabela-3d"></div></div></details>
+</section>
+
+<section id="desempenho">
+  <h2>Desempenho</h2>
+  <p>A grade é dividida em blocos, um por processo, que trocam só as bordas. Com 8 processos, a simulação fica 3,8 vezes mais rápida em 2D e 4,1 vezes em 3D, e o resultado é idêntico ao da versão sequencial, byte a byte.</p>
+  <div id="legenda-desempenho"></div>
+  <div class="pair">
+    <div><h3>2D: 4096×4096</h3><div id="speedup-2d"></div></div>
+    <div><h3>3D: 256×256×256</h3><div id="speedup-3d"></div></div>
+  </div>
+  <p class="note">O teto é o ganho de várias cópias independentes do programa, sem comunicação: o máximo que esta máquina oferece. Mediana de 7 rodadas em um notebook com Intel i7-11800H, de 8 núcleos; com 16 processos, há mais processos que núcleos.</p>
+  <details><summary>Ver os valores em tabela</summary><div id="tabela-desempenho"></div></details>
+</section>
+
+<section id="regras">
+  <h2>As regras</h2>
+  <p>Um passo equivale a uma semana. A infectada passa por duas etapas: na A1, transmite livremente; na A2, já foi reconhecida pelo sistema imune.</p>
+  <ol>
+    <li>Uma célula saudável é infectada se tiver ao menos uma vizinha A1, ou ao menos 4 vizinhas A2 (13 em 3D).</li>
+    <li>Uma célula A1 vira A2 depois de 4 semanas.</li>
+    <li>Uma célula A2 morre na semana seguinte.</li>
+    <li>Uma célula morta é reposta com 99% de chance a cada semana. Muito raramente, a nova já nasce infectada, e é daí que surgem as novas ondas.</li>
+  </ol>
+  <p>O motor é escrito em C++20 com MPI e não conhece a doença: cada modelo é um conjunto de regras que se encaixa nele. O código e as decisões do projeto estão no <a href="https://github.com/Gabriella-gssp/cellular-disease-sim">repositório</a>.</p>
+</section>
+
+<section id="referencias">
+  <h2>Referências</h2>
+  <ul>
+    <li>R. M. Zorzenon dos Santos e S. Coutinho, “Dynamics of HIV Infection: A Cellular Automata Approach”, <cite>Physical Review Letters</cite> 87, 168102 (2001). <a href="https://doi.org/10.1103/PhysRevLett.87.168102">doi:10.1103/PhysRevLett.87.168102</a>. Texto consultado: o preprint de 2000, <a href="https://arxiv.org/abs/cond-mat/0008081">arXiv:cond-mat/0008081</a>.</li>
+    <li>P. H. Figueirêdo, S. Coutinho e R. M. Zorzenon dos Santos, “Robustness of a Cellular Automata Model for the HIV Infection” (2008). <a href="https://arxiv.org/abs/0807.2411">arXiv:0807.2411</a>.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
