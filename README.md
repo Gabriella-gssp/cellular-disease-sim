@@ -2,6 +2,8 @@
 
 Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as células de um tecido, dentro do corpo, e não entre pessoas. O tecido é uma grade 2D ou 3D em que cada célula muda de estado conforme suas vizinhas. Cada doença é um conjunto de regras que se encaixa em um motor paralelo comum.
 
+**[Ver a página com as animações](https://gabriella-gssp.github.io/cellular-disease-sim/)**
+
 > **Aviso:** os modelos são qualitativos e simplificados, com fins de estudo. Não têm uso clínico e não servem para diagnóstico, prognóstico ou decisão de tratamento.
 
 ## Estado atual
@@ -20,8 +22,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 
 Este é um projeto próprio, de portfólio. A ideia nasceu de um trabalho anterior, o **Game of Life paralelo**, feito durante a graduação:
 
-- GitHub: <https://github.com/Gabriella-gssp/game-of-life-paralelo>
-- Cópia local usada como referência: `~/ProgParalelaDistribuida`
+<https://github.com/Gabriella-gssp/game-of-life-paralelo>
 
 Aquele trabalho, em Python com NumPy, dividia a grade em faixas horizontais com *ghost rows*, usando threads e processos. O melhor speedup foi de 1,51x, limitado pelo GIL e pelo custo de enviar as faixas entre processos a cada geração. Daqui em diante:
 
@@ -209,7 +210,7 @@ mpirun -np 8 ./build/cellsim_mpi configs/web_hiv_3d.json
 python tools/export_web.py
 ```
 
-O workflow `.github/workflows/pages.yml` publica a pasta no GitHub Pages, depois que ele for ativado no repositório.
+O workflow `.github/workflows/pages.yml` publica a pasta no GitHub Pages a cada mudança enviada à `main`.
 
 ## Adicionar uma doença
 
@@ -225,3 +226,7 @@ Uma doença nova exige um arquivo de regras, um de configuração e duas linhas 
 
 - [docs/adicionar-doenca.md](docs/adicionar-doenca.md): como adicionar uma doença.
 - [docs/decisoes.md](docs/decisoes.md): decisões, alternativas e o que não funcionou.
+
+## Licença
+
+[MIT](LICENSE).
