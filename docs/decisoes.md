@@ -391,3 +391,16 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 **Decisão:** rótulos "fonte" e "onda única" sobre a imagem, entre as semanas 16 e 92, e um texto curto sobre como ler as cores e por que as ondas são quadradas.
 
 **Limite:** a posição vem de uma conta (a borda avança uma célula por semana) com valores medidos nesta simulação. Mudar a seed ou a região da imagem exige medir de novo.
+
+## 34. Vista aproximada com grade em 2D
+**Data:** 2026-12-21
+
+**Contexto:** na vista do tecido, cada célula ocupa 2×2 pixels. Linhas entre elas cobririam quase metade da imagem.
+
+**Decisão:** uma segunda vista, "Células", com 40×40 células no centro da fonte, grade quadriculada e cores separadas para A1 e A2. Usa os mesmos dados, sem download extra.
+
+**Alternativas não adotadas:**
+- Afastar a vista do tecido para 400×400: cada célula teria 1,25 pixel, e os anéis sairiam com espessuras irregulares.
+- Escolher a região com um clique: mais um controle, e muitas regiões mostrariam só tecido saudável.
+
+**Limite:** depois da semana 30, os quadros são de 2 em 2 semanas, e a onda anda duas células por vez.

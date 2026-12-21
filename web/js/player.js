@@ -4,12 +4,18 @@ import { Frames } from "./data.js";
 export const ACUTE_WEEKS = 10;  // 2(τ+1), a duração da infecção primária no artigo
 
 export class Player {
-  // views: [{ name, canvas, create(size) -> objeto com draw(cells) }]
+  // views: [{ name, data, create(size) -> objeto com draw(cells) }]
+  // data: nome da vista nos dados, se for diferente. Vistas com os mesmos dados dividem o download.
   constructor(root, folder, meta, views, { startStep, onStep }) {
     this.find = (role) => root.querySelector(`[data-role="${role}"]`);
     this.onStep = onStep;
     this.step = startStep;
-    this.views = new Map(views.map((v) => [v.name, { ...v, frames: new Frames(folder, meta.views[v.name]) }]));
+    const sources = new Map();
+    this.views = new Map(views.map((v) => {
+      const data = v.data ?? v.name;
+      if (!sources.has(data)) sources.set(data, new Frames(folder, meta.views[data]));
+      return [v.name, { ...v, frames: sources.get(data) }];
+    }));
     this.slider = this.find("slider");
     this.playButton = this.find("play");
     this.playButton.addEventListener("click", () => (this.playing ? this.pause() : this.play()));

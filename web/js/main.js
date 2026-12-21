@@ -2,7 +2,7 @@ import { LineChart, legend } from "./chart.js";
 import { loadJson } from "./data.js";
 import { decimal, element, percent, table } from "./format.js";
 import { ACUTE_WEEKS, Player } from "./player.js";
-import { PlaneRenderer, VolumeRenderer } from "./renderers.js";
+import { CellRenderer, PlaneRenderer, VolumeRenderer } from "./renderers.js";
 
 const YEAR = 52;
 const AIDS_THRESHOLD = 0.3;
@@ -27,6 +27,9 @@ function whenNear(section, start) {
   }, { rootMargin: "400px" });
   observer.observe(section);
 }
+
+// Na vista aproximada há espaço para distinguir as duas etapas da infecção.
+const CELL_COLORS = { healthy: "#d5e4f5", infected_a1: "#e8601c", infected_a2: "#f2b705", dead: "#3d4450" };
 
 // Rótulos sobre a imagem 2D. As ondas avançam uma célula por semana, então a borda de cima de cada
 // uma sai da semana: `edge - semana`, medido nos dados. Somem quando as duas se encontram.
@@ -80,7 +83,8 @@ async function simulation(section, name, { tickYears, viewsFor, texts, onStep })
   });
   find("phases").append(...buttons);
 
-  player = new Player(section, folder, meta, viewsFor(find, meta.groups.map((g) => IMAGE_COLORS[g.curve])), {
+  player = new Player(section, folder, meta, viewsFor(find, meta.groups.map((g) => IMAGE_COLORS[g.curve]),
+    meta.groups.map((g) => CELL_COLORS[g.name])), {
     startStep: 0,
     onStep: (step) => {
       chart.setCursor(step);
@@ -95,21 +99,36 @@ async function simulation(section, name, { tickYears, viewsFor, texts, onStep })
   return { player, find, meta };
 }
 
+// Liga os botões de vista: mostra só os elementos com data-view igual à escolhida.
+async function viewSwitch(section, player) {
+  const inputs = [...section.querySelectorAll(".views input")];
+  const choose = (name) => {
+    for (const node of section.querySelectorAll("[data-view]")) node.hidden = node.dataset.view !== name;
+    return player.select(name);
+  };
+  for (const input of inputs) input.addEventListener("change", () => choose(input.value));
+  await choose(inputs.find((input) => input.checked).value);
+}
+
 whenNear(byId("tecido-2d"), async () => {
   const moveLabels = waveLabels(byId("tecido-2d").querySelector('[data-role="labels"]'));
-  const { player } = await simulation(byId("tecido-2d"), "web_hiv_2d", {
+  const { player, find, meta } = await simulation(byId("tecido-2d"), "web_hiv_2d", {
     tickYears: 2,
     onStep: moveLabels,
     texts: [
       { title: "Infecção aguda", text: "Os pontos laranja são as primeiras infectadas, 5% do tecido. Em 4 semanas o vírus toma quase tudo. As células morrem, são repostas por novas, e o tecido se recupera." },
-      { title: "Latência", show: 60, text: "O tecido parece saudável, mas a infecção continua. O quadrado com anéis é uma fonte: um grupo de células no centro se reinfecta sem parar e solta uma nova onda a cada 7 semanas. O contorno sozinho é uma onda única: ela passa, e o tecido atrás se recupera." },
+      { title: "Latência", show: 60, text: "O tecido parece saudável, mas a infecção continua. O quadrado com anéis é uma fonte: um grupo de células no centro se reinfecta sem parar e solta uma nova onda a cada 7 semanas. Na vista Tecido, o contorno sozinho é uma onda única: ela passa, e o tecido atrás se recupera." },
       { title: "AIDS", text: "As fontes tomaram o tecido, e menos de 30% das células estão saudáveis. As listras são ondas seguidas: cada célula adoece, morre, é reposta e adoece de novo. Aqui isso ocorre aos 4,5 anos; na média das simulações, por volta dos 7." },
     ],
     // Região em volta de uma fonte
-    viewsFor: (find, colors) => [{ name: "grid",
-      create: (size) => new PlaneRenderer(find("grid"), size, colors, { x: 60, y: 0, side: 250 }) }],
+    viewsFor: (find, colors, cellColors) => [{ name: "grid",
+      create: (size) => new PlaneRenderer(find("grid"), size, colors, { x: 60, y: 0, side: 250 }) },
+    // Centro da mesma fonte
+    { name: "cells", data: "grid",
+      create: (size) => new CellRenderer(find("cells"), size, cellColors, { x: 100, y: 80, side: 40 }) }],
   });
-  await player.select("grid");
+  find("cells-legend").append(legend(meta.groups.map((g) => ({ label: g.label, color: CELL_COLORS[g.name], kind: "square" }))));
+  await viewSwitch(byId("tecido-2d"), player);
 });
 
 whenNear(byId("tecido-3d"), async () => {
@@ -127,24 +146,13 @@ whenNear(byId("tecido-3d"), async () => {
       { name: "volume", create: (size) => (volume = new VolumeRenderer(find("volume"), size, colors)) },
     ],
   });
-  const choose = async (name) => {
-    for (const view of ["slice", "volume"]) {
-      find(view).hidden = view !== name;
-      find(`${view}-note`).hidden = view !== name;
-    }
-    find("volume-options").hidden = name !== "volume";
-    await player.select(name);
-  };
-  for (const input of section.querySelectorAll('input[name="vista"]')) {
-    input.addEventListener("change", () => choose(input.value));
-  }
   find("hide-healthy").addEventListener("change", (event) => {
     if (volume) { volume.shown[0] = !event.target.checked; volume.refresh(); }
   });
   find("cut").addEventListener("input", (event) => {
     if (volume) { volume.cut = event.target.value / 100; volume.refresh(); }
   });
-  await choose(section.querySelector('input[name="vista"]:checked').value);
+  await viewSwitch(section, player);
 });
 
 whenNear(byId("validacao"), async () => {

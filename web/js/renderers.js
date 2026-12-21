@@ -24,6 +24,33 @@ export class PlaneRenderer {
   }
 }
 
+// Vista aproximada: poucas células, grandes, separadas por linhas.
+export class CellRenderer {
+  constructor(canvas, size, colors, region) {
+    this.scale = 24;  // pixels por célula; a tela reduz para a largura disponível
+    canvas.width = canvas.height = region.side * this.scale;
+    this.rowLength = size[0];
+    this.region = region;
+    this.colors = colors;
+    this.context = canvas.getContext("2d");
+  }
+
+  draw(cells) {
+    const { context, scale, region: { x, y, side } } = this;
+    for (let row = 0; row < side; row++) {
+      for (let column = 0; column < side; column++) {
+        context.fillStyle = this.colors[cells[(y + row) * this.rowLength + x + column]];
+        context.fillRect(column * scale, row * scale, scale, scale);
+      }
+    }
+    context.fillStyle = "#191c2140";
+    for (let i = 0; i <= side; i++) {
+      context.fillRect(i * scale - 1, 0, 2, side * scale);
+      context.fillRect(0, i * scale - 1, side * scale, 2);
+    }
+  }
+}
+
 const VERTEX = `#version 300 es
 in vec2 corner;
 out vec2 screen;

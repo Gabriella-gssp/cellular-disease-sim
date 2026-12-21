@@ -20,15 +20,26 @@
 <main>
 <section id="tecido-2d">
   <h2>Tecido em 2D</h2>
-  <p>A imagem é um pedaço de tecido visto de cima, e cada quadradinho é uma célula. Aperte <strong>Reproduzir</strong> para ver a infecção avançar, ou vá direto a uma das fases.</p>
+  <p>A imagem é um pedaço de tecido visto de cima, formado por células. Aperte <strong>Reproduzir</strong> para ver a infecção avançar, ou vá direto a uma das fases.</p>
   <div class="simulation">
     <div>
-      <div class="stage">
+      <fieldset class="views">
+        <legend>Vista</legend>
+        <label><input type="radio" name="vista-2d" value="grid" checked> Tecido</label>
+        <label><input type="radio" name="vista-2d" value="cells"> Células</label>
+      </fieldset>
+      <div class="stage" data-view="grid">
         <canvas data-role="grid" class="pixels" role="img" aria-label="Recorte do tecido em 2D, colorido pelo estado de cada célula"></canvas>
         <div data-role="labels" aria-hidden="true"></div>
       </div>
-      <div data-role="legend"></div>
-      <div class="reading">
+      <canvas data-role="cells" data-view="cells" class="cells" role="img" aria-label="Aproximação de 40×40 células no centro da fonte, com uma grade entre elas" hidden></canvas>
+      <div data-role="legend" data-view="grid"></div>
+      <div data-role="cells-legend" data-view="cells" hidden></div>
+      <div class="reading" data-view="cells" hidden>
+        <p><strong>Como ler:</strong> cada quadrado é uma célula, e a imagem mostra 40×40 delas no centro da fonte. Siga uma só: ela é infectada por uma vizinha, passa 4 semanas como A1 e 1 como A2, morre e quase sempre é reposta na semana seguinte.</p>
+        <p class="note">Até a semana 30, a animação avança semana a semana. Depois, de 2 em 2, e a onda anda duas células por vez.</p>
+      </div>
+      <div class="reading" data-view="grid">
         <p><strong>Como ler:</strong> a faixa laranja é uma onda de infecção, que avança uma célula por semana. A linha escura logo atrás são as células que acabaram de morrer. Depois dela, o tecido já foi reposto.</p>
         <p class="note">As ondas são quadradas por causa da grade: cada célula infecta as 8 em volta, inclusive na diagonal. Em um tecido real, não se esperaria essa forma.</p>
       </div>
@@ -51,7 +62,7 @@
       <p class="caption" data-role="caption" aria-live="polite"></p>
       <ul class="numbers" data-role="numbers"></ul>
       <div data-role="chart"></div>
-      <p class="note">Clique no gráfico para ir a uma semana. As curvas são da grade inteira, de 700×700 células; a imagem mostra 250×250, até a semana 468. A fase aguda passa mais devagar que o resto.</p>
+      <p class="note">Clique no gráfico para ir a uma semana. As curvas são da grade inteira, de 700×700 células; a vista Tecido mostra 250×250, até a semana 468. A fase aguda passa mais devagar que o resto.</p>
     </div>
   </div>
 </section>
@@ -66,8 +77,8 @@
         <label><input type="radio" name="vista" value="slice" checked> Fatia</label>
         <label><input type="radio" name="vista" value="volume"> Volume</label>
       </fieldset>
-      <canvas data-role="slice" class="pixels" role="img" aria-label="Fatia no meio do tecido em 3D, colorida pelo estado de cada célula"></canvas>
-      <canvas data-role="volume" class="volume" tabindex="0" role="img" aria-label="Volume do tecido em 3D. Use as setas para girar." hidden></canvas>
+      <canvas data-role="slice" data-view="slice" class="pixels" role="img" aria-label="Fatia no meio do tecido em 3D, colorida pelo estado de cada célula"></canvas>
+      <canvas data-role="volume" data-view="volume" class="volume" tabindex="0" role="img" aria-label="Volume do tecido em 3D. Use as setas para girar." hidden></canvas>
       <div data-role="legend"></div>
     </div>
     <div>
@@ -84,7 +95,7 @@
         </label>
         <input type="range" min="0" value="0" data-role="slider" aria-label="Semana da simulação">
       </div>
-      <div class="options" data-role="volume-options" hidden>
+      <div class="options" data-view="volume" hidden>
         <label>Onde cortar <input type="range" min="10" max="100" value="50" data-role="cut"></label>
         <label><input type="checkbox" data-role="hide-healthy"> Esconder as saudáveis</label>
       </div>
@@ -92,8 +103,8 @@
       <p class="caption" data-role="caption" aria-live="polite"></p>
       <ul class="numbers" data-role="numbers"></ul>
       <div data-role="chart"></div>
-      <p class="note" data-role="slice-note">A imagem mostra 250×250 células de uma fatia no meio de um cubo com 27 milhões. As curvas são do cubo inteiro.</p>
-      <p class="note" data-role="volume-note" hidden>O cubo começa cortado ao meio. Arraste para girar. Cada cubinho resume 3×3×3 células pelo estado mais comum, então detalhes menores somem. O volume vai até a semana 150 e baixa cerca de 5 MB.</p>
+      <p class="note" data-view="slice">A imagem mostra 250×250 células de uma fatia no meio de um cubo com 27 milhões. As curvas são do cubo inteiro.</p>
+      <p class="note" data-view="volume" hidden>O cubo começa cortado ao meio. Arraste para girar. Cada cubinho resume 3×3×3 células pelo estado mais comum, então detalhes menores somem. O volume vai até a semana 150 e baixa cerca de 5 MB.</p>
     </div>
   </div>
 </section>
@@ -124,7 +135,7 @@
 
 <section id="regras">
   <h2>As regras</h2>
-  <p>Um passo equivale a uma semana. A célula infectada passa por duas etapas, que têm a mesma cor nas imagens: na A1, transmite livremente; na A2, já foi reconhecida pelo sistema imune.</p>
+  <p>Um passo equivale a uma semana. A célula infectada passa por duas etapas, que têm a mesma cor nas imagens, menos na vista Células: na A1, transmite livremente; na A2, já foi reconhecida pelo sistema imune.</p>
   <ol>
     <li>Uma célula saudável é infectada se tiver ao menos uma vizinha A1, ou ao menos 4 vizinhas A2 (13 em 3D).</li>
     <li>Uma célula A1 vira A2 depois de 4 semanas.</li>
