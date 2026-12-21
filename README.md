@@ -13,7 +13,7 @@ Simulador **intra-hospedeiro**: modela como uma doença se espalha entre as cél
 | 2 | Paralelismo 2D com MPI | concluída |
 | 3 | Extensão para 3D | concluída |
 | 4 | Benchmarks de strong e weak scaling | concluída |
-| 5 | Página estática com animações e gráficos | a fazer |
+| 5 | Página estática com animações e gráficos | concluída |
 | 6 | Novas doenças: tumor com difusão de oxigênio e infecção viral aguda | a fazer |
 
 ## Ponto de partida
@@ -89,6 +89,7 @@ python tools/validate_hiv.py results/hiv_3d_figura_ensemble --lattice cubic
 | `tests/` | testes automáticos |
 | `tools/` | gráficos, ensembles e validação em Python |
 | `bench/` | medição de desempenho e resultados em CSV |
+| `web/` | página estática e seus dados reduzidos |
 
 A cada passo, o motor conta as vizinhas de cada célula e pergunta à doença qual é o próximo estado. A doença não conhece a dimensão da grade nem a divisão entre processos. Os sorteios dependem apenas da seed, da célula e do passo, de modo que o resultado não muda com a ordem de cálculo.
 
@@ -191,6 +192,24 @@ Repetir as medições, cerca de 35 minutos com a máquina livre e na tomada:
 python bench/run_benchmarks.py --rounds 7
 python bench/plot_benchmarks.py
 ```
+
+## Página
+
+A pasta `web/` traz uma página com a animação do tecido em 2D, a fatia e o volume em 3D, a comparação com o artigo e o desempenho. É HTML, CSS e JavaScript sem bibliotecas nem etapa de build. Para abrir localmente:
+
+```bash
+python3 -m http.server 8000 -d web    # http://localhost:8000
+```
+
+É preciso um navegador com `DecompressionStream`; o volume também usa WebGL2. Os dados ocupam 9 MB e já estão em `web/data/`. Para gerá-los de novo, depois das validações do HIV descritas acima:
+
+```bash
+./build/cellsim configs/web_hiv_2d.json
+mpirun -np 8 ./build/cellsim_mpi configs/web_hiv_3d.json
+python tools/export_web.py
+```
+
+O workflow `.github/workflows/pages.yml` publica a pasta no GitHub Pages, depois que ele for ativado no repositório.
 
 ## Adicionar uma doença
 

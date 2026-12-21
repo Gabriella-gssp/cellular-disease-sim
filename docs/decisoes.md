@@ -339,3 +339,34 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 - **Somar as contagens em lotes de 64 passos.** A espera na soma caiu de cerca de 20% para quase zero, mas passou para a troca de bordas, e a velocidade não melhorou. O código foi desfeito.
 - **Fixar cada processo em um núcleo.** Sem diferença em relação ao padrão, o que combina com a numeração virtual do WSL2.
 - **Erro no script de medição.** As cópias simultâneas regravavam o mesmo arquivo de configuração enquanto outras o liam. Agora ele é gravado uma vez só.
+
+## 29. Página sem bibliotecas nem build
+**Data:** 2026-12-21
+
+**Alternativas:** D3 ou Plotly para os gráficos e three.js para o volume; um gerador de site com etapa de build.
+
+**Decisão:** HTML, CSS e módulos JavaScript escritos à mão, com gráficos em SVG e volume em WebGL2.
+
+**Por quê:** são só gráficos de linha e uma grade de cubos. A pasta `web/` é publicada como está, sem dependências para atualizar. A contrapartida é manter o código dos gráficos.
+
+**Volume:** cada pixel lança um raio que percorre as células até achar uma visível. O custo não cresce com o número de cubos à mostra, ao contrário do desenho de um cubo por célula, que seriam até 1 milhão.
+
+## 30. Intervalo entre quadros da animação
+**Data:** 2026-12-21
+
+**Contexto:** as ondas das fontes se repetem a cada τ+3 = 7 semanas. As execuções anteriores salvavam um quadro a cada 4 semanas em 2D e a cada 5 no volume. Com mais de meio período entre quadros, as ondas parecem andar para trás, como rodas de carro em filmes.
+
+**Decisão:** quadros a cada 2 semanas depois da fase aguda, que segue semanal. As configurações `web_hiv_2d` e `web_hiv_3d` usam os mesmos parâmetros e seed das originais, e as séries saíram idênticas.
+
+**Para compensar o tamanho:** a imagem 2D é um recorte de 400×400, escolhido por conter uma fonte e ondas simples, e vai até a semana 468. O volume vai até a semana 150, já no regime final.
+
+## 31. Formato dos dados da página
+**Data:** 2026-12-21
+
+**Decisão:** 2 bits por célula, em blocos de quadros comprimidos com gzip e abertos pelo próprio navegador (`DecompressionStream`). São 3,0 MB em 2D e 6,1 MB em 3D, contra 137 MB brutos.
+
+**Por quê:** vídeo borraria as células e não permitiria girar o volume. Os blocos deixam a animação começar antes de baixar tudo, e o volume só é baixado se for aberto.
+
+**Verificação:** os quadros descompactados são idênticos, byte a byte, aos gravados pelo simulador.
+
+**Limite:** o formato aceita até 4 grupos por doença. O exportador recusa mais que isso.
