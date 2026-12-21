@@ -1,6 +1,8 @@
 // Controles de animação. Uma ou mais vistas (grade, fatia, volume) dividem os mesmos controles.
 import { Frames } from "./data.js";
 
+export const ACUTE_WEEKS = 10;  // 2(τ+1), a duração da infecção primária no artigo
+
 export class Player {
   // views: [{ name, canvas, create(size) -> objeto com draw(cells) }]
   constructor(root, folder, meta, views, { startStep, onStep }) {
@@ -54,7 +56,8 @@ export class Player {
     view.renderer.draw(view.frames.unpack(frame));
     this.step = view.frames.steps[frame];
     this.slider.setAttribute("aria-valuetext", `Semana ${this.step}`);
-    this.find("week").textContent = `Semana ${this.step}`;
+    const years = (this.step / 52).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+    this.find("week").textContent = this.step < 52 ? `Semana ${this.step}` : `Semana ${this.step} (${years} anos)`;
     this.onStep(this.step);
   }
 
@@ -76,13 +79,15 @@ export class Player {
     clearTimeout(this.timer);
   }
 
-  // A espera segue o intervalo entre os quadros, para o tempo simulado correr em ritmo constante.
+  // A espera segue o intervalo entre os quadros, que não é sempre o mesmo.
   tick() {
     clearTimeout(this.timer);
     const { steps } = this.view.frames;
     const next = this.frame + 1;
     if (next >= steps.length) { this.pause(); return; }
-    const weeksPerSecond = Number(this.find("speed").value);
+    // A fase aguda dura só 10 semanas; em ritmo normal, passaria sem dar tempo de ver.
+    const chosen = Number(this.find("speed").value);
+    const weeksPerSecond = steps[this.frame] < ACUTE_WEEKS ? Math.min(2, chosen) : chosen;
     this.timer = setTimeout(async () => {
       await this.show(next);
       if (this.playing) this.tick();

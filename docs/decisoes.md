@@ -370,3 +370,15 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 **Verificação:** os quadros descompactados são idênticos, byte a byte, aos gravados pelo simulador.
 
 **Limite:** o formato aceita até 4 grupos por doença. O exportador recusa mais que isso.
+
+## 32. Desenhos mais simples na página
+**Data:** 2026-12-21
+
+**Contexto:** a primeira versão ficou confusa para quem a viu: quatro cores fortes, anéis de uma célula de largura, um volume que parecia um monte de cacos e nenhuma explicação junto da imagem.
+
+**Decisão:**
+- Três cores nas imagens, como nas curvas: A1 e A2 aparecem juntas, e as saudáveis viram um fundo claro. Os dados continuam com os quatro grupos.
+- Imagens de 250×250 células, com cada célula em 2×2 pixels. O recorte é feito no navegador.
+- Volume como um bloco sólido cortado ao meio, em vez de só as ondas flutuando. Esconder as saudáveis virou opção.
+- Botões para as três fases, com um texto que muda com a semana e diz o que observar.
+- Fase aguda a 2 semanas por segundo, porque dura só 10 semanas.

@@ -1,10 +1,13 @@
 import { LineChart, legend } from "./chart.js";
 import { loadJson } from "./data.js";
 import { decimal, element, percent, table } from "./format.js";
-import { Player } from "./player.js";
+import { ACUTE_WEEKS, Player } from "./player.js";
 import { PlaneRenderer, VolumeRenderer } from "./renderers.js";
 
 const YEAR = 52;
+const AIDS_THRESHOLD = 0.3;
+// Nas imagens, as duas etapas da infecção têm a mesma cor, e as saudáveis viram um fundo claro.
+const IMAGE_COLORS = { healthy: "#d5e4f5", infected: "#e8601c", dead: "#3d4450" };
 const byId = (id) => document.getElementById(id);
 const fractionAxis = { domain: [0, 1], ticks: [0, 0.25, 0.5, 0.75, 1].map((v) => [v, `${v * 100}%`]), format: percent };
 const range = (first, last, every = 1) =>
@@ -25,7 +28,13 @@ function whenNear(section, start) {
   observer.observe(section);
 }
 
-async function simulation(section, name, { startStep, tickYears, viewsFor }) {
+// As três fases, com a semana em que cada uma começa nesta simulação.
+function phasesOf(healthy, texts) {
+  const onset = healthy.findIndex((value, week) => week > 2 * ACUTE_WEEKS && value < AIDS_THRESHOLD);
+  return [0, ACUTE_WEEKS + 1, onset].map((start, i) => ({ start, ...texts[i] }));
+}
+
+async function simulation(section, name, { tickYears, viewsFor, texts }) {
   const folder = `data/${name}`;
   const meta = await loadJson(`${folder}/meta.json`);
   const find = (role) => section.querySelector(`[data-role="${role}"]`);
@@ -37,19 +46,31 @@ async function simulation(section, name, { startStep, tickYears, viewsFor }) {
       title: "Anos", format: (w) => `Semana ${w}` },
     y: fractionAxis,
     series: meta.curves.map((c) => ({ label: c.label, color: c.color, x: weeks, y: c.values })),
-    threshold: { value: 0.3, label: "limiar da AIDS: 30%" },
+    threshold: { value: AIDS_THRESHOLD, label: "limiar da AIDS: 30%" },
     onSelect: (week) => { player.pause(); player.seek(week); },
   });
 
   const values = meta.curves.map((c) => element("b", {}));
   find("numbers").append(...meta.curves.map((c, i) =>
     element("li", {}, element("i", { class: "line", style: `--color:${c.color}` }), `${c.label} `, values[i])));
-  find("legend").append(legend(meta.groups.map((g) => ({ ...g, kind: "square" }))));
+  find("legend").append(legend(meta.curves.map((c) => ({ label: c.label, color: IMAGE_COLORS[c.name], kind: "square" }))));
 
-  player = new Player(section, folder, meta, viewsFor(find, meta.groups.map((g) => g.color)), {
-    startStep,
+  const phases = phasesOf(meta.curves.find((c) => c.name === "healthy").values, texts);
+  const buttons = phases.map((phase, i) => {
+    const button = element("button", { type: "button" }, `${i + 1}. ${phase.title}`);
+    button.addEventListener("click", () => { player.pause(); player.seek(phase.show ?? phase.start); });
+    return button;
+  });
+  find("phases").append(...buttons);
+
+  player = new Player(section, folder, meta, viewsFor(find, meta.groups.map((g) => IMAGE_COLORS[g.curve])), {
+    startStep: 0,
     onStep: (step) => {
       chart.setCursor(step);
+      const current = phases.findLastIndex((phase) => step >= phase.start);
+      buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === current));
+      // Só troca o texto ao mudar de fase, para não repetir a leitura em leitores de tela.
+      if (find("caption").textContent !== phases[current].text) find("caption").textContent = phases[current].text;
       meta.curves.forEach((c, i) => { values[i].textContent = percent(c.values[step]); });
     },
   });
@@ -58,8 +79,15 @@ async function simulation(section, name, { startStep, tickYears, viewsFor }) {
 
 whenNear(byId("tecido-2d"), async () => {
   const { player } = await simulation(byId("tecido-2d"), "web_hiv_2d", {
-    startStep: 60, tickYears: 2,
-    viewsFor: (find, colors) => [{ name: "grid", create: (size) => new PlaneRenderer(find("grid"), size, colors) }],
+    tickYears: 2,
+    texts: [
+      { title: "Infecção aguda", text: "Os pontos laranja são as primeiras infectadas, 5% do tecido. Em 4 semanas o vírus toma quase tudo. As células morrem, são repostas por novas, e o tecido se recupera." },
+      { title: "Latência", show: 60, text: "O tecido parece saudável, mas a infecção continua. O quadrado com anéis é uma fonte: ela solta uma nova onda de infecção a cada 7 semanas e cresce sem parar. Um contorno sozinho é uma onda que passa uma vez, e o tecido atrás dela se recupera." },
+      { title: "AIDS", text: "As fontes tomaram o tecido, e menos de 30% das células estão saudáveis. As listras são ondas seguidas: cada célula adoece, morre, é reposta e adoece de novo. Aqui isso ocorre aos 4,5 anos; na média das simulações, por volta dos 7." },
+    ],
+    // Região em volta de uma fonte
+    viewsFor: (find, colors) => [{ name: "grid",
+      create: (size) => new PlaneRenderer(find("grid"), size, colors, { x: 60, y: 0, side: 250 }) }],
   });
   await player.select("grid");
 });
@@ -67,10 +95,15 @@ whenNear(byId("tecido-2d"), async () => {
 whenNear(byId("tecido-3d"), async () => {
   const section = byId("tecido-3d");
   let volume;
-  const { player, find, meta } = await simulation(section, "web_hiv_3d", {
-    startStep: 60, tickYears: 1,
+  const { player, find } = await simulation(section, "web_hiv_3d", {
+    tickYears: 1,
+    texts: [
+      { title: "Infecção aguda", text: "Começa com só 0,5% das células infectadas. Em 5 semanas o vírus toma quase todo o cubo, e depois o tecido se recupera." },
+      { title: "Latência", show: 60, text: "Cada onda é a superfície de um cubo que cresce, como uma caixa oca. No corte, ela aparece como um contorno laranja, e o tecido por onde passou já se recuperou. Um bloco cheio é uma onda que acabou de chegar ao corte." },
+      { title: "AIDS", text: "As ondas se cruzam por todo lado, e menos de 30% das células estão saudáveis. Isso leva cerca de 2 anos, contra 7 em média no 2D." },
+    ],
     viewsFor: (find, colors) => [
-      { name: "slice", create: (size) => new PlaneRenderer(find("slice"), size, colors) },
+      { name: "slice", create: (size) => new PlaneRenderer(find("slice"), size, colors, { x: 25, y: 25, side: 250 }) },
       { name: "volume", create: (size) => (volume = new VolumeRenderer(find("volume"), size, colors)) },
     ],
   });
@@ -85,11 +118,8 @@ whenNear(byId("tecido-3d"), async () => {
   for (const input of section.querySelectorAll('input[name="vista"]')) {
     input.addEventListener("change", () => choose(input.value));
   }
-  meta.groups.forEach((group, i) => {
-    const box = element("input", { type: "checkbox" });
-    box.checked = i !== 0;  // igual ao padrão de VolumeRenderer
-    box.addEventListener("change", () => { if (volume) { volume.shown[i] = box.checked; volume.refresh(); } });
-    find("states").append(element("label", {}, box, ` ${group.label}`));
+  find("hide-healthy").addEventListener("change", (event) => {
+    if (volume) { volume.shown[0] = !event.target.checked; volume.refresh(); }
   });
   find("cut").addEventListener("input", (event) => {
     if (volume) { volume.cut = event.target.value / 100; volume.refresh(); }

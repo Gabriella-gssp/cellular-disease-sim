@@ -2,17 +2,24 @@
 import { rgb } from "./format.js";
 
 export class PlaneRenderer {
-  constructor(canvas, size, colors) {
-    [canvas.width, canvas.height] = size;
+  // region: parte do quadro que aparece, { x, y, side }. Mostrar menos células deixa cada uma maior.
+  constructor(canvas, size, colors, region) {
+    canvas.width = canvas.height = region.side;
+    this.rowLength = size[0];
+    this.region = region;
     this.context = canvas.getContext("2d");
-    this.image = this.context.createImageData(size[0], size[1]);
+    this.image = this.context.createImageData(region.side, region.side);
     this.pixels = new Uint32Array(this.image.data.buffer);
     // Um inteiro por cor, na ordem de bytes ABGR (little-endian, como em todos os navegadores atuais).
     this.palette = colors.map(rgb).map(([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0);
   }
 
   draw(cells) {
-    for (let i = 0; i < cells.length; i++) this.pixels[i] = this.palette[cells[i]];
+    const { x, y, side } = this.region;
+    for (let row = 0, i = 0; row < side; row++) {
+      const start = (y + row) * this.rowLength + x;
+      for (let column = 0; column < side; column++) this.pixels[i++] = this.palette[cells[start + column]];
+    }
     this.context.putImageData(this.image, 0, 0);
   }
 }
@@ -74,8 +81,8 @@ export class VolumeRenderer {
   constructor(canvas, size, colors) {
     this.canvas = canvas;
     this.size = size;
-    this.shown = [false, true, true, true];  // saudáveis escondidas, para ver o interior
-    this.cut = 1;
+    this.shown = [true, true, true, true];
+    this.cut = 0.5;  // começa aberto ao meio, para mostrar o interior
     this.yaw = 0.7;
     this.pitch = 0.5;
     const gl = canvas.getContext("webgl2", { antialias: false });
@@ -166,9 +173,10 @@ export class VolumeRenderer {
     const forward = [-sy * cp, -sp, -cy * cp];
     const right = [cy, 0, -sy];
     const up = [-sy * sp, cp, -cy * sp];
+    const center = [size[0] / 2, size[1] / 2, (size[2] * this.cut) / 2];  // meio da parte visível
     const distance = 2.6 * size[0];
     const zoom = 0.36;  // tangente de metade do ângulo de visão
-    gl.uniform3fv(this.at("eye"), forward.map((f, i) => size[i] / 2 - f * distance));
+    gl.uniform3fv(this.at("eye"), center.map((c, i) => c - forward[i] * distance));
     gl.uniform3fv(this.at("forward"), forward);
     gl.uniform3fv(this.at("right"), right.map((v) => v * zoom));
     gl.uniform3fv(this.at("up"), up.map((v) => v * zoom));
