@@ -23,8 +23,15 @@
   <p>A imagem é um pedaço de tecido visto de cima, e cada quadradinho é uma célula. Aperte <strong>Reproduzir</strong> para ver a infecção avançar, ou vá direto a uma das fases.</p>
   <div class="simulation">
     <div>
-      <canvas data-role="grid" class="pixels" role="img" aria-label="Recorte do tecido em 2D, colorido pelo estado de cada célula"></canvas>
+      <div class="stage">
+        <canvas data-role="grid" class="pixels" role="img" aria-label="Recorte do tecido em 2D, colorido pelo estado de cada célula"></canvas>
+        <div data-role="labels" aria-hidden="true"></div>
+      </div>
       <div data-role="legend"></div>
+      <div class="reading">
+        <p><strong>Como ler:</strong> a faixa laranja é uma onda de infecção, que avança uma célula por semana. A linha escura logo atrás são as células que acabaram de morrer. Depois dela, o tecido já foi reposto.</p>
+        <p class="note">As ondas são quadradas por causa da grade: cada célula infecta as 8 em volta, inclusive na diagonal. Em um tecido real, não se esperaria essa forma.</p>
+      </div>
     </div>
     <div>
       <div class="phases" data-role="phases" role="group" aria-label="Ir para uma fase"></div>

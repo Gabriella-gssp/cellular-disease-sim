@@ -25,6 +25,10 @@ li { margin: 4px 0; }
 .simulation { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; margin-top: 20px; }
 .simulation canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--soft); border-radius: 4px; }
 .simulation .pixels { image-rendering: pixelated; max-width: 500px; }
+.stage { position: relative; max-width: 500px; }
+.stage span { position: absolute; background: #fff; border-radius: 4px; padding: 1px 7px; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px #0003; }
+.reading { max-width: 500px; font-size: 0.925rem; }
+.reading p { margin: 8px 0; }
 .volume { cursor: grab; touch-action: pan-y; }
 .volume:active { cursor: grabbing; }
 

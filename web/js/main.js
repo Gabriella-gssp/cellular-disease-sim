@@ -28,13 +28,30 @@ function whenNear(section, start) {
   observer.observe(section);
 }
 
+// Rótulos sobre a imagem 2D. As ondas avançam uma célula por semana, então a borda de cima de cada
+// uma sai da semana: `edge - semana`, medido nos dados. Somem quando as duas se encontram.
+// Valem só para a seed e a região usadas aqui.
+const LABELS = { from: 16, to: 92, side: 250, items: [
+  { text: "fonte", edge: 107, style: "left:24%;transform:translate(-50%,-100%)" },
+  { text: "onda única", edge: 191, style: "right:0;transform:translateY(-100%)" },
+] };
+
+function waveLabels(container) {
+  const nodes = LABELS.items.map((item) => element("span", { style: item.style }, item.text));
+  container.append(...nodes);
+  return (step) => {
+    container.hidden = step < LABELS.from || step > LABELS.to;
+    nodes.forEach((node, i) => { node.style.top = `${(100 * (LABELS.items[i].edge - step - 2)) / LABELS.side}%`; });
+  };
+}
+
 // As três fases, com a semana em que cada uma começa nesta simulação.
 function phasesOf(healthy, texts) {
   const onset = healthy.findIndex((value, week) => week > 2 * ACUTE_WEEKS && value < AIDS_THRESHOLD);
   return [0, ACUTE_WEEKS + 1, onset].map((start, i) => ({ start, ...texts[i] }));
 }
 
-async function simulation(section, name, { tickYears, viewsFor, texts }) {
+async function simulation(section, name, { tickYears, viewsFor, texts, onStep }) {
   const folder = `data/${name}`;
   const meta = await loadJson(`${folder}/meta.json`);
   const find = (role) => section.querySelector(`[data-role="${role}"]`);
@@ -67,6 +84,7 @@ async function simulation(section, name, { tickYears, viewsFor, texts }) {
     startStep: 0,
     onStep: (step) => {
       chart.setCursor(step);
+      onStep?.(step);
       const current = phases.findLastIndex((phase) => step >= phase.start);
       buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === current));
       // Só troca o texto ao mudar de fase, para não repetir a leitura em leitores de tela.
@@ -78,11 +96,13 @@ async function simulation(section, name, { tickYears, viewsFor, texts }) {
 }
 
 whenNear(byId("tecido-2d"), async () => {
+  const moveLabels = waveLabels(byId("tecido-2d").querySelector('[data-role="labels"]'));
   const { player } = await simulation(byId("tecido-2d"), "web_hiv_2d", {
     tickYears: 2,
+    onStep: moveLabels,
     texts: [
       { title: "Infecção aguda", text: "Os pontos laranja são as primeiras infectadas, 5% do tecido. Em 4 semanas o vírus toma quase tudo. As células morrem, são repostas por novas, e o tecido se recupera." },
-      { title: "Latência", show: 60, text: "O tecido parece saudável, mas a infecção continua. O quadrado com anéis é uma fonte: ela solta uma nova onda de infecção a cada 7 semanas e cresce sem parar. Um contorno sozinho é uma onda que passa uma vez, e o tecido atrás dela se recupera." },
+      { title: "Latência", show: 60, text: "O tecido parece saudável, mas a infecção continua. O quadrado com anéis é uma fonte: um grupo de células no centro se reinfecta sem parar e solta uma nova onda a cada 7 semanas. O contorno sozinho é uma onda única: ela passa, e o tecido atrás se recupera." },
       { title: "AIDS", text: "As fontes tomaram o tecido, e menos de 30% das células estão saudáveis. As listras são ondas seguidas: cada célula adoece, morre, é reposta e adoece de novo. Aqui isso ocorre aos 4,5 anos; na média das simulações, por volta dos 7." },
     ],
     // Região em volta de uma fonte

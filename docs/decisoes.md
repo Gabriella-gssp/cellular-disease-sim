@@ -382,3 +382,12 @@ O artigo relata pico uma semana depois do 2D (semana 4) e latência de cerca de 
 - Volume como um bloco sólido cortado ao meio, em vez de só as ondas flutuando. Esconder as saudáveis virou opção.
 - Botões para as três fases, com um texto que muda com a semana e diz o que observar.
 - Fase aguda a 2 semanas por segundo, porque dura só 10 semanas.
+
+## 33. Rótulos nas ondas em 2D
+**Data:** 2026-12-21
+
+**Contexto:** mesmo com menos cores, os quadrados da imagem continuavam sem explicação para quem não conhece o modelo.
+
+**Decisão:** rótulos "fonte" e "onda única" sobre a imagem, entre as semanas 16 e 92, e um texto curto sobre como ler as cores e por que as ondas são quadradas.
+
+**Limite:** a posição vem de uma conta (a borda avança uma célula por semana) com valores medidos nesta simulação. Mudar a seed ou a região da imagem exige medir de novo.
